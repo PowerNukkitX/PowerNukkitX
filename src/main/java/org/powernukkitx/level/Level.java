@@ -1563,17 +1563,12 @@ public class Level implements Metadatable, LiquidUpdateAccess {
     public void registerChunkLoader(ChunkLoader loader, int chunkX, int chunkZ, boolean autoLoad) {
         int hash = loader.getLoaderId();
         long index = Level.chunkHash(chunkX, chunkZ);
-        Map<Integer, ChunkLoader> loaders = this.chunkLoaders.get(index);
-        if (loaders == null) {
-            loaders = new ConcurrentHashMap<>();
-            this.chunkLoaders.put(index, loaders);
-        }
-        if (loaders.containsKey(hash)) {
+        Map<Integer, ChunkLoader> loaders = this.chunkLoaders.computeIfAbsent(index, i -> new ConcurrentHashMap<>());
+        if (loaders.putIfAbsent(hash, loader) != null) {
             return;
         }
 
         synchronized (this.loaders) {
-            loaders.put(hash, loader);
             if (!this.loaders.containsKey(hash)) {
                 this.loaderCounter.put(hash, 1);
                 this.loaders.put(hash, loader);

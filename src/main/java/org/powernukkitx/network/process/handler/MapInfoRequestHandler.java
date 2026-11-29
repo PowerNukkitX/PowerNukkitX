@@ -99,14 +99,19 @@ public class MapInfoRequestHandler implements PacketHandler<MapInfoRequestPacket
                         int startX = Math.floorDiv(player.getFloorX() + halfMapSize, mapSize) * mapSize - halfMapSize;
                         int startZ = Math.floorDiv(player.getFloorZ() + halfMapSize, mapSize) * mapSize - halfMapSize;
                         map.renderMap(player.getLevel(), startX, startZ, zoom);
-                        if (finalOffhand) {
-                            if (checkMapItemValid(player.getOffhandInventory().getUnclonedItem(finalIndex), packet))
-                                player.getOffhandInventory().setItem(finalIndex, map);
-                        } else {
-                            if (checkMapItemValid(player.getInventory().getUnclonedItem(finalIndex), packet))
-                                player.getInventory().setItem(finalIndex, map);
-                        }
-                        map.sendImage(player);
+                        player.getLevel().getScheduler().scheduleTask(InternalPlugin.INSTANCE, () -> {
+                            if (!player.isConnected()) {
+                                return;
+                            }
+                            if (finalOffhand) {
+                                if (checkMapItemValid(player.getOffhandInventory().getUnclonedItem(finalIndex), packet))
+                                    player.getOffhandInventory().setItem(finalIndex, map);
+                            } else {
+                                if (checkMapItemValid(player.getInventory().getUnclonedItem(finalIndex), packet))
+                                    player.getInventory().setItem(finalIndex, map);
+                            }
+                            map.sendImage(player);
+                        });
                     }
                 });
             }
