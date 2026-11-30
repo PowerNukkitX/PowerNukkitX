@@ -1,5 +1,6 @@
 package org.powernukkitx.addons.parser;
 
+import org.powernukkitx.item.customitem.CustomItemDefinition;
 import org.powernukkitx.nbt.tag.CompoundTag;
 import org.powernukkitx.nbt.tag.IntTag;
 import org.powernukkitx.nbt.tag.ListTag;
@@ -21,7 +22,7 @@ import static org.powernukkitx.addons.parser.BehaviorItemParser.optString;
 import static org.powernukkitx.addons.parser.BehaviorItemParser.unwrapValue;
 
 /**
- * Item components the client reads that {@link org.powernukkitx.item.customitem.CustomItemDefinition.SimpleBuilder}
+ * Item components the client reads that {@link CustomItemDefinition.SimpleBuilder}
  * does not model, in the schema Bedrock Dedicated Server 1.26.50 sends for the same behaviour pack JSON.
  * Most only change what the client shows or predicts; the server reads its own copy of the gameplay
  * ones from the pack.

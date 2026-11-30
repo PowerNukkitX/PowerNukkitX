@@ -20,7 +20,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -162,6 +161,11 @@ public class ItemDataDriven extends Item implements CustomItem {
         }
     }
 
+    /**
+     * The cooldown, in ticks, a piercing attack starts when the item declares no {@code minecraft:cooldown}.
+     */
+    public static final int PIERCE_COOLDOWN_TICKS = 20;
+
     private final ServerComponents serverComponents;
 
     /**
@@ -172,11 +176,16 @@ public class ItemDataDriven extends Item implements CustomItem {
     }
 
     /**
-     * @return whether the item, while worn, takes damage of this cause into its durability instead of the wearer
+     * @return whether the item, while worn, takes damage of this cause into its durability instead of the wearer;
+     * {@code all} covers every cause but the void and {@code /kill}
      */
     public boolean absorbs(@NotNull EntityDamageEvent.DamageCause cause) {
         Set<String> causes = serverComponents.absorbableCauses();
-        return !causes.isEmpty() && (causes.contains("all") || causes.contains(cause.name().toLowerCase(Locale.ENGLISH)));
+        if (causes.isEmpty() || cause == EntityDamageEvent.DamageCause.VOID || cause == EntityDamageEvent.DamageCause.SUICIDE) {
+            return false;
+        }
+        String name = cause.getBedrockName();
+        return causes.contains("all") || name != null && causes.contains(name);
     }
 
     /**
@@ -214,15 +223,29 @@ public class ItemDataDriven extends Item implements CustomItem {
      * view crosses within reach is attacked for the item's damage. The first block in the way that blocks
      * sight cuts the reach short.
      * <p>
+     * The attack starts the item's {@code minecraft:cooldown}, or a cooldown of {@value #PIERCE_COOLDOWN_TICKS}
+     * ticks when it has none, as a spear does, and no attack happens while it runs. Only targets
+     * {@link Player#canAttack(Entity)} allows are hit.
+     * <p>
      * Call it on the thread that owns the player's level.
      *
      * @param player the attacking player, holding this item
-     * @return how many entities were attacked; 0 when the item is not a piercing weapon
+     * @return how many entities were attacked; 0 when the item is not a piercing weapon or is cooling down
      */
     public int pierce(@NotNull Player player) {
         PiercingWeapon weapon = serverComponents.piercingWeapon();
-        if (weapon == null) {
+        if (weapon == null || player.isSpectator()) {
             return 0;
+        }
+        CompoundTag cooldown = getCustomItemComponent("minecraft:cooldown");
+        String category = cooldown != null ? cooldown.getString("category") : getId();
+        if (!player.isItemCoolDownEnd(category)) {
+            return 0;
+        }
+        if (cooldown != null) {
+            super.afterUse(player);
+        } else {
+            player.setItemCoolDown(PIERCE_COOLDOWN_TICKS, category);
         }
         List<EntityLiving> targets = targetsInView(player, weapon);
         for (EntityLiving target : targets) {
@@ -371,7 +394,7 @@ public class ItemDataDriven extends Item implements CustomItem {
         List<EntityLiving> targets = new ArrayList<>();
         Entity riding = player.getRiding();
         for (Entity entity : level.getNearbyEntities(player.getBoundingBox().grow(max, max, max), player)) {
-            if (entity == riding || !(entity instanceof EntityLiving living) || !living.isAlive()) {
+            if (entity == riding || !(entity instanceof EntityLiving living) || !living.isAlive() || !player.canAttack(living)) {
                 continue;
             }
             AxisAlignedBB box = entity.getBoundingBox().grow(weapon.hitboxMargin(), weapon.hitboxMargin(), weapon.hitboxMargin());

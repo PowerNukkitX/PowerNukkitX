@@ -3,12 +3,15 @@ package org.powernukkitx.addons.parser;
 import org.powernukkitx.ServerMockFixture;
 import org.powernukkitx.addons.AddonFeatureTracker;
 import org.powernukkitx.item.Item;
+import org.powernukkitx.item.ItemBanner;
 import org.powernukkitx.item.ItemID;
 import org.powernukkitx.item.ItemSuspiciousStew;
+import org.powernukkitx.item.ItemWrittenBook;
 import org.powernukkitx.item.enchantment.Enchantment;
 import org.powernukkitx.level.loot.LootTable;
 import org.powernukkitx.nbt.tag.CompoundTag;
 import org.powernukkitx.nbt.tag.ListTag;
+import org.powernukkitx.network.protocol.types.ArmorTrim;
 import org.powernukkitx.registry.Registries;
 import org.powernukkitx.utils.ItemHelper;
 
@@ -206,7 +209,7 @@ class LootTableParserTest {
         Item worn = Item.get(ItemID.DIAMOND_PICKAXE);
         worn.setDamage(worn.getMaxDurability() - 10);
 
-        java.util.List<Item> loot = table.generate(new Random(1), worn);
+        List<Item> loot = table.generate(new Random(1), worn);
         assertEquals("minecraft:wolf_spawn_egg", loot.get(0).getId());
         assertEquals(3, loot.get(1).getDamage());
         assertEquals(2, loot.size(), "a tool with 10 durability left fails range_min 100");
@@ -285,10 +288,10 @@ class LootTableParserTest {
                       "patterns": [ { "color": "black", "pattern": "gradient" } ] } ] } ] } ] }
                 """);
 
-        java.util.List<Item> loot = table.generate(new Random(1));
-        assertEquals("Steve", ((org.powernukkitx.item.ItemWrittenBook) loot.get(0)).getAuthor());
-        assertTrue(org.powernukkitx.network.protocol.types.ArmorTrim.has(loot.get(1)));
-        assertEquals(1, ((org.powernukkitx.item.ItemBanner) loot.get(2)).getPatternsSize());
+        List<Item> loot = table.generate(new Random(1));
+        assertEquals("Steve", ((ItemWrittenBook) loot.get(0)).getAuthor());
+        assertTrue(ArmorTrim.has(loot.get(1)));
+        assertEquals(1, ((ItemBanner) loot.get(2)).getPatternsSize());
         assertTrue(tracker.isEmpty());
     }
 }

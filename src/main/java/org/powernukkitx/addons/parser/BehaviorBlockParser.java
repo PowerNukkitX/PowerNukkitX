@@ -10,6 +10,7 @@ import org.powernukkitx.block.customblock.PlacementFilter;
 import org.powernukkitx.block.customblock.data.CollisionBox;
 import org.powernukkitx.block.customblock.data.CraftingTable;
 import org.powernukkitx.block.customblock.data.Movable;
+import org.powernukkitx.block.definition.BlockDefinition;
 import org.powernukkitx.block.property.type.BlockPropertyType;
 import org.powernukkitx.block.property.type.BooleanPropertyType;
 import org.powernukkitx.block.property.type.IntListPropertyType;
@@ -51,7 +52,7 @@ import java.util.function.Consumer;
  * <p>
  * Gameplay components ({@code minecraft:destructible_by_mining}, {@code minecraft:friction},
  * light, boxes, geometry...) go through {@link CustomBlockDefinition.Builder}, which sets both the
- * definition NBT the client is sent and the {@link org.powernukkitx.block.definition.BlockDefinition}
+ * definition NBT the client is sent and the {@link BlockDefinition}
  * values the server reads, so a parsed block behaves like a hand-written custom block. Only what the
  * builder does not model - material instances, disabled boxes and permutations - is written as raw
  * NBT, in the schema the client expects.

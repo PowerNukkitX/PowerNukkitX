@@ -4,7 +4,7 @@ import org.powernukkitx.Server;
 import org.powernukkitx.resourcepacks.ResourcePack;
 import org.powernukkitx.resourcepacks.ZippedResourcePack;
 
-import com.google.common.io.Files;
+import com.google.common.io.MoreFiles;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
@@ -13,7 +13,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -52,6 +54,7 @@ public class AddonPackLoader implements ResourcePackLoader {
 
     private static final String CACHE_DIR_NAME = ".cache";
     private static final String MANIFEST_NAME = "manifest.json";
+    private static final String STAGING_PREFIX = ".split-";
 
     protected final File path;
     protected final File cacheDir;
@@ -86,7 +89,7 @@ public class AddonPackLoader implements ResourcePackLoader {
             if (file.isDirectory() || file.getName().startsWith(".")) {
                 continue;
             }
-            String extension = Files.getFileExtension(file.getName()).toLowerCase(Locale.ENGLISH);
+            String extension = MoreFiles.getFileExtension(file.toPath()).toLowerCase(Locale.ENGLISH);
             try {
                 switch (extension) {
                     case "mcaddon" -> {
@@ -140,7 +143,9 @@ public class AddonPackLoader implements ResourcePackLoader {
     }
 
     /**
-     * Splits an addon container into one {@code .mcpack} per contained pack.
+     * Splits an addon container into one {@code .mcpack} per contained pack. The packs are written to a
+     * staging directory that is moved to {@code targetDir} in one step, so a split that fails leaves no
+     * cache behind and is retried on the next load.
      *
      * @param addonFile the {@code .mcaddon} container
      * @param targetDir the cache directory to write the split packs into
@@ -148,9 +153,21 @@ public class AddonPackLoader implements ResourcePackLoader {
      *                     cannot be read, or it holds neither a manifest nor a nested pack
      */
     protected void splitAddon(File addonFile, File targetDir) throws IOException {
-        if (!targetDir.mkdirs() && !targetDir.isDirectory()) {
-            throw new IOException("Could not create addon cache directory " + targetDir);
+        if (!cacheDir.mkdirs() && !cacheDir.isDirectory()) {
+            throw new IOException("Could not create addon cache directory " + cacheDir);
         }
+        Path staging = Files.createTempDirectory(cacheDir.toPath(), STAGING_PREFIX);
+        try {
+            writeSplitPacks(addonFile, staging.toFile());
+            Files.move(staging, targetDir.toPath(), StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException | RuntimeException e) {
+            deleteRecursively(staging);
+            throw e;
+        }
+    }
+
+    private void writeSplitPacks(File addonFile, File targetDir) throws IOException {
+        Set<String> usedNames = new HashSet<>();
         try (ZipFile zip = new ZipFile(addonFile, StandardCharsets.UTF_8)) {
             boolean foundNested = false;
             Enumeration<? extends ZipEntry> entries = zip.entries();
@@ -162,7 +179,7 @@ public class AddonPackLoader implements ResourcePackLoader {
                 String lowerName = entry.getName().toLowerCase(Locale.ENGLISH);
                 if (lowerName.endsWith(".mcpack") || lowerName.endsWith(".zip")) {
                     foundNested = true;
-                    File out = new File(targetDir, sanitizeFileName(baseName(entry.getName())) + ".mcpack");
+                    File out = uniquePackFile(targetDir, stripExtension(entry.getName()), usedNames);
                     try (InputStream in = zip.getInputStream(entry); OutputStream os = new FileOutputStream(out)) {
                         in.transferTo(os);
                     }
@@ -171,16 +188,28 @@ public class AddonPackLoader implements ResourcePackLoader {
 
             Set<String> packPrefixes = findPackPrefixes(zip);
             for (String prefix : packPrefixes) {
-                String packName = prefix.isEmpty()
-                        ? stripExtension(addonFile.getName())
-                        : trimTrailingSlash(prefix).replace('/', '_');
-                writeSubZip(zip, prefix, new File(targetDir, sanitizeFileName(packName) + ".mcpack"));
+                String packName = prefix.isEmpty() ? stripExtension(addonFile.getName()) : trimTrailingSlash(prefix);
+                writeSubZip(zip, prefix, uniquePackFile(targetDir, packName, usedNames));
             }
 
             if (!foundNested && packPrefixes.isEmpty()) {
                 throw new IOException(Server.getInstance().getLanguage().tr("nukkit.resources.zip.no-manifest"));
             }
         }
+    }
+
+    /**
+     * @param path the pack's path inside the container, without extension; its folders become part of the
+     *             file name, so packs of the same name in different folders stay apart
+     * @return a {@code .mcpack} file in {@code targetDir} no other pack of this split uses, case-insensitively
+     */
+    private static File uniquePackFile(File targetDir, String path, Set<String> usedNames) {
+        String base = sanitizeFileName(path.replace('/', '_'));
+        String name = base;
+        for (int suffix = 2; !usedNames.add(name.toLowerCase(Locale.ENGLISH)); suffix++) {
+            name = base + "_" + suffix;
+        }
+        return new File(targetDir, name + ".mcpack");
     }
 
     /**
@@ -266,10 +295,10 @@ public class AddonPackLoader implements ResourcePackLoader {
     }
 
     private static void deleteRecursively(Path root) {
-        try (var stream = java.nio.file.Files.walk(root)) {
+        try (var stream = Files.walk(root)) {
             stream.sorted(Comparator.reverseOrder()).forEach(entry -> {
                 try {
-                    java.nio.file.Files.deleteIfExists(entry);
+                    Files.deleteIfExists(entry);
                 } catch (IOException e) {
                     log.debug("Could not delete stale addon cache file {}", entry, e);
                 }
@@ -290,11 +319,6 @@ public class AddonPackLoader implements ResourcePackLoader {
         } catch (NoSuchAlgorithmException e) {
             return Integer.toHexString(value.hashCode());
         }
-    }
-
-    private static String baseName(String entryName) {
-        int slash = entryName.lastIndexOf('/');
-        return stripExtension(slash >= 0 ? entryName.substring(slash + 1) : entryName);
     }
 
     private static String stripExtension(String name) {

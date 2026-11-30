@@ -68,7 +68,7 @@ public class ResourcePackClientResponseHandler implements PacketHandler<Resource
                 final ResourcePackStackPacket resourcePackStack = new ResourcePackStackPacket();
                 resourcePackStack.setTexturePackRequired(server.getForceResources() && !server.getForceResourcesAllowOwnPacks());
                 resourcePackStack.getTexturePackList().addAll(
-                        server.getResourcePackManager().getPacks(org.powernukkitx.resourcepacks.PackType.RESOURCES)
+                        server.getResourcePackManager().getResourcePacks()
                                 .stream()
                                 .map(resourcePack ->
                                         new PackInstanceId(

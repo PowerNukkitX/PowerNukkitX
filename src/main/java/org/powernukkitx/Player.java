@@ -4130,6 +4130,24 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     }
 
     /**
+     * The rules a melee attack by this player applies to its target: this player's attack abilities, and for a
+     * player target that it is in neither creative nor spectator mode and that PvP is on in the settings and in
+     * the level's game rule. Reach is not checked.
+     *
+     * @param target the entity this player would attack
+     * @return whether this player may attack it
+     */
+    public boolean canAttack(@NotNull Entity target) {
+        if (target instanceof Player targetPlayer) {
+            return this.getAdventureSettings().get(AdventureSettings.Type.ATTACK_PLAYERS)
+                    && !targetPlayer.isCreative() && !targetPlayer.isSpectator()
+                    && this.getServer().getSettings().gameplaySettings().pvp()
+                    && this.getLevel().getGameRules().getBoolean(GameRule.PVP);
+        }
+        return this.getAdventureSettings().get(AdventureSettings.Type.ATTACK_MOBS);
+    }
+
+    /**
      * Sends a chat message as this player. If the message begins with a / (forward-slash) it will be treated
      * as a command.
      *

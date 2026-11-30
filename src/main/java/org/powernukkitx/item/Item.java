@@ -22,6 +22,7 @@ import org.powernukkitx.level.vibration.VibrationEvent;
 import org.powernukkitx.level.vibration.VibrationType;
 import org.powernukkitx.math.BlockFace;
 import org.powernukkitx.math.Vector3;
+import org.powernukkitx.molang.MolangContext;
 import org.powernukkitx.molang.MolangExpression;
 import org.powernukkitx.plugin.PluginManager;
 import org.powernukkitx.registry.ItemRegistry;
@@ -73,7 +74,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
 import java.util.StringJoiner;
-import java.util.concurrent.ConcurrentHashMap;
 
 import static org.powernukkitx.utils.Utils.dynamic;
 
@@ -1680,6 +1680,27 @@ public abstract class Item implements Cloneable, ItemID {
         return true;
     }
 
+    /**
+     * Splits this item into stacks no larger than {@link #getMaxStackSize()}, each a copy of this item with its
+     * share of the count.
+     *
+     * @return this item alone when its count fits one stack, otherwise the copies; empty when the count is 0
+     * or less
+     */
+    public @NotNull List<Item> splitIntoStacks() {
+        int maxStackSize = Math.max(1, getMaxStackSize());
+        if (getCount() <= maxStackSize) {
+            return getCount() > 0 ? List.of(this) : List.of();
+        }
+        List<Item> stacks = new ArrayList<>((getCount() + maxStackSize - 1) / maxStackSize);
+        for (int left = getCount(); left > 0; left -= maxStackSize) {
+            Item stack = clone();
+            stack.setCount(Math.min(maxStackSize, left));
+            stacks.add(stack);
+        }
+        return stacks;
+    }
+
     @Override
     public Item clone() {
         try {
@@ -2481,16 +2502,13 @@ public abstract class Item implements Cloneable, ItemID {
         return null;
     }
 
-    private static final Map<String, MolangExpression> DIGGER_TAG_EXPRESSIONS = new ConcurrentHashMap<>();
-
     /**
      * Evaluates a digger rule's tag expression, such as {@code query.any_tag('wood')} or
      * {@code query.all_tags('stone', 'minecraft:is_pickaxe_item_destructible')}, against the block's tags.
-     * Each expression is compiled once and reused.
+     * Compiled expressions are cached by {@link MolangExpression#compile(String)}.
      */
     private boolean tagsMatch(Block block, String expr) {
-        MolangExpression expression = DIGGER_TAG_EXPRESSIONS.computeIfAbsent(expr, MolangExpression::compile);
-        return expression.evaluateAsBoolean(new TagQueryContext(block::hasTag));
+        return MolangExpression.compile(expr).evaluateAsBoolean(new TagQueryContext(block::hasTag));
     }
 
     public boolean toolUseOnBlock(Block block) {
@@ -2565,6 +2583,35 @@ public abstract class Item implements Cloneable, ItemID {
     private CompoundTag customComponents() {
         CustomItemDefinition def = getCustomDefinition();
         return def == null ? null : def.getComponents();
+    }
+
+    /**
+     * @param material the item offered to repair this one in an anvil
+     * @return the durability one {@code material} restores through this custom item's {@code minecraft:repairable},
+     * a number or a Molang expression; 0 when the expression needs a context, or -1 when this item has no such
+     * component or it does not list {@code material}
+     */
+    public int getRepairAmount(@NotNull Item material) {
+        CompoundTag repairable = getCustomItemComponent("minecraft:repairable");
+        if (repairable == null) {
+            return -1;
+        }
+        for (CompoundTag entry : repairable.getList("repair_items", CompoundTag.class).getAll()) {
+            for (CompoundTag item : entry.getList("items", CompoundTag.class).getAll()) {
+                if (Objects.equals(item.getString("name"), material.getId())) {
+                    double amount;
+                    if (entry.containsCompound("repair_amount")) {
+                        String expression = entry.getCompound("repair_amount").getString("expression");
+                        amount = expression.isEmpty() ? 0
+                                : MolangExpression.compile(expression).evaluateAsDouble(MolangContext.EMPTY);
+                    } else {
+                        amount = entry.getFloat("repair_amount");
+                    }
+                    return (int) Math.max(0, amount);
+                }
+            }
+        }
+        return -1;
     }
 
     /**

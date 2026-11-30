@@ -35,9 +35,12 @@ public class ItemDataDrivenStorage extends ItemDataDriven implements StorageItem
     @Override
     public void onChange(Inventory inventory) {
         StorageItem.super.onChange(inventory);
+        boolean moved = this.holder != inventory;
         this.holder = inventory;
-        for (Player player : inventory.getViewers()) {
-            getInventory().sendContents(player);
+        if (moved) {
+            for (Player player : inventory.getViewers()) {
+                getInventory().sendContents(player);
+            }
         }
     }
 

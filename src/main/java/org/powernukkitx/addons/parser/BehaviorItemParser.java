@@ -2,6 +2,7 @@ package org.powernukkitx.addons.parser;
 
 import org.powernukkitx.addons.AddonFeatureTracker;
 import org.powernukkitx.block.BlockComposter;
+import org.powernukkitx.item.Item;
 import org.powernukkitx.item.customitem.CustomItemDefinition;
 import org.powernukkitx.item.customitem.ItemDataDriven;
 import org.powernukkitx.item.customitem.ItemDataDrivenStorage;
@@ -31,7 +32,7 @@ import java.util.Set;
  * Turns a behaviour pack's {@code items/*.json} into registered items.
  * <p>
  * Components are mapped onto {@link CustomItemDefinition.SimpleBuilder}, which produces
- * both the NBT the client is sent and the definition the {@link org.powernukkitx.item.Item}
+ * both the NBT the client is sent and the definition the {@link Item}
  * core reads at runtime, so a parsed item behaves the same on both sides. A component
  * without a mapping is recorded on the {@link AddonFeatureTracker} rather than failing
  * the item: packs routinely carry components that only matter to the client.

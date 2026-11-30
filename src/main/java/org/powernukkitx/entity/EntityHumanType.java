@@ -76,11 +76,10 @@ public abstract class EntityHumanType extends EntityCreature implements IHuman, 
         if (this.isClosed() || !this.isAlive()) {
             return false;
         }
-        if (absorbWithArmor(source)) {
-            return false;
-        }
-
-        if (source.getCause() != DamageCause.VOID && source.getCause() != DamageCause.CUSTOM && source.getCause() != DamageCause.MAGIC && source.getCause() != DamageCause.HUNGER && source.getCause() != DamageCause.SONIC_BOOM) {
+        int absorbingSlot = absorbingArmorSlot(source.getCause());
+        if (absorbingSlot >= 0) {
+            source.setDamage(-source.getFinalDamage(), DamageModifier.ARMOR);
+        } else if (source.getCause() != DamageCause.VOID && source.getCause() != DamageCause.CUSTOM && source.getCause() != DamageCause.MAGIC && source.getCause() != DamageCause.HUNGER && source.getCause() != DamageCause.SONIC_BOOM) {
             int armorPoints = 0;
             int toughnessPoints = 0;
             int epf = 0;
@@ -101,6 +100,10 @@ public abstract class EntityHumanType extends EntityCreature implements IHuman, 
         }
 
         if (super.attack(source)) {
+            if (absorbingSlot >= 0) {
+                wearAbsorbingArmor(absorbingSlot, -source.getDamage(DamageModifier.ARMOR));
+                return true;
+            }
             Entity damager = null;
 
             if (source instanceof EntityDamageByEntityEvent event) {
@@ -122,23 +125,26 @@ public abstract class EntityHumanType extends EntityCreature implements IHuman, 
     }
 
     /**
-     * Lets worn armour from a behaviour pack that declares {@code minecraft:damage_absorption} take the damage
-     * into its durability, sparing the wearer entirely.
-     *
-     * @return whether a piece of armour absorbed the damage
+     * @return the armour slot of the first worn behaviour pack item whose {@code minecraft:damage_absorption}
+     * takes damage of this cause, or -1 when none does
      */
-    private boolean absorbWithArmor(EntityDamageEvent source) {
+    private int absorbingArmorSlot(DamageCause cause) {
         for (int slot = 0; slot < 4; slot++) {
-            Item armor = this.inventory.getArmorItem(slot);
-            if (armor instanceof ItemDataDriven dataDriven && dataDriven.absorbs(source.getCause())) {
-                int damage = Math.max(1, Math.round(source.getFinalDamage()));
-                armor.setDamage(armor.getDamage() + damage);
-                boolean broken = armor.getMaxDurability() > 0 && armor.getDamage() >= armor.getMaxDurability();
-                this.inventory.setArmorItem(slot, broken ? Item.AIR : armor, true);
-                return true;
+            if (this.inventory.getArmorItem(slot) instanceof ItemDataDriven dataDriven && dataDriven.absorbs(cause)) {
+                return slot;
             }
         }
-        return false;
+        return -1;
+    }
+
+    /**
+     * Wears the absorbing armour by the damage it took in place of the wearer, breaking it at its durability.
+     */
+    private void wearAbsorbingArmor(int slot, float absorbed) {
+        Item armor = this.inventory.getArmorItem(slot);
+        armor.setDamage(armor.getDamage() + Math.max(1, Math.round(absorbed)));
+        boolean broken = armor.getMaxDurability() > 0 && armor.getDamage() >= armor.getMaxDurability();
+        this.inventory.setArmorItem(slot, broken ? Item.AIR : armor, true);
     }
 
     protected double calculateEnchantmentProtectionFactor(Item item, EntityDamageEvent source) {

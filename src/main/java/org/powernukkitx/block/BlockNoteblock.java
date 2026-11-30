@@ -118,15 +118,19 @@ public class BlockNoteblock extends BlockSolid implements RedstoneComponent, Blo
     }
 
     public Instrument getInstrument() {
-        if (this.up() instanceof BlockDataDriven above && above.getInstrumentSound() != null
-                && above.getInstrumentSound().down() != null) {
-            return above.getInstrumentSound().down();
+        return getInstrument(this.up(), this.down());
+    }
+
+    private static Instrument getInstrument(Block above, Block below) {
+        BlockDataDriven.InstrumentSound aboveSound = above.getInstrumentSound();
+        if (aboveSound != null && aboveSound.down() != null) {
+            return aboveSound.down();
         }
-        if (this.down() instanceof BlockDataDriven below && below.getInstrumentSound() != null
-                && below.getInstrumentSound().up() != null) {
-            return below.getInstrumentSound().up();
+        BlockDataDriven.InstrumentSound belowSound = below.getInstrumentSound();
+        if (belowSound != null && belowSound.up() != null) {
+            return belowSound.up();
         }
-        return switch (this.up()) {
+        return switch (above) {
             case BlockSkeletonSkull ignored -> Instrument.SKELETON;
             case BlockWitherSkeletonSkull ignored -> Instrument.WITHER_SKELETON;
             case BlockZombieHead ignored -> Instrument.ZOMBIE;
@@ -134,7 +138,7 @@ public class BlockNoteblock extends BlockSolid implements RedstoneComponent, Blo
             case BlockDragonHead ignored -> Instrument.ENDER_DRAGON;
             case BlockPiglinHead ignored -> Instrument.PIGLIN;
             case BlockPlayerHead ignored -> Instrument.HARP;
-            default -> switch (this.down()) {
+            default -> switch (below) {
                 case BlockConcretePowder ignored -> Instrument.SNARE_DRUM;
                 case BlockSand ignored -> Instrument.SNARE_DRUM;
                 case BlockGravel ignored -> Instrument.SNARE_DRUM;
@@ -201,10 +205,12 @@ public class BlockNoteblock extends BlockSolid implements RedstoneComponent, Blo
 
         this.level.getVibrationManager().callVibrationEvent(new VibrationEvent(player != null ? player.getLocation() : this, this.add(0.5, 0.5, 0.5).clone(), VibrationType.BLOCK_CHANGE));
 
-        if (isSilenced()) {
+        Block above = this.up();
+        Block below = this.down();
+        if (isSilenced(above, below)) {
             return;
         }
-        Instrument instrument = this.getInstrument();
+        Instrument instrument = getInstrument(above, below);
 
         this.level.addLevelSoundEvent(this, SoundEvent.NOTE, instrument.getId() << 8 | this.getStrength());
 
@@ -243,13 +249,13 @@ public class BlockNoteblock extends BlockSolid implements RedstoneComponent, Blo
      * A pack block under the note block may declare {@code note.none} for its top face, so the note block
      * plays nothing unless the block on top of it sounds an instrument.
      */
-    private boolean isSilenced() {
-        if (this.up() instanceof BlockDataDriven above && above.getInstrumentSound() != null
-                && above.getInstrumentSound().down() != null) {
+    private static boolean isSilenced(Block above, Block below) {
+        BlockDataDriven.InstrumentSound aboveSound = above.getInstrumentSound();
+        if (aboveSound != null && aboveSound.down() != null) {
             return false;
         }
-        return this.down() instanceof BlockDataDriven below && below.getInstrumentSound() != null
-                && below.getInstrumentSound().up() == null;
+        BlockDataDriven.InstrumentSound belowSound = below.getInstrumentSound();
+        return belowSound != null && belowSound.up() == null;
     }
 
     public enum Instrument {

@@ -776,7 +776,7 @@ public record LootTable(List<Pool> pools) {
      * @param random the random source to draw from
      * @param tool   the item the loot is generated for, as tool conditions see it; null for an
      *               empty hand
-     * @return the generated stacks, empty when nothing was rolled; never null
+     * @return the generated stacks, each no larger than its item stacks; empty when nothing was rolled; never null
      */
     public @NotNull List<Item> generate(@NotNull Random random, @Nullable Item tool) {
         return generate(random, tool, 0);
@@ -820,7 +820,7 @@ public record LootTable(List<Pool> pools) {
                     case ITEM -> {
                         Item item = createItem(entry, random, tool, explosionRadius);
                         if (item != null && !item.isNull() && item.getCount() > 0) {
-                            result.add(item);
+                            result.addAll(item.splitIntoStacks());
                         }
                     }
                     case LOOT_TABLE -> {

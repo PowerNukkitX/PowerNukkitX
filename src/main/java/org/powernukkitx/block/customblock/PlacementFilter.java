@@ -116,8 +116,8 @@ public record PlacementFilter(@NotNull List<Condition> conditions) {
     /**
      * Checks a placement against the block it is being attached to.
      *
-     * @param support the block clicked to place this one
-     * @param face    the face of {@code support} that was clicked
+     * @param support the block the new block attaches to, behind {@code face}
+     * @param face    the face of {@code support} the new block is attached to
      * @return true when some condition accepts the placement
      */
     public boolean allowsPlacement(@NotNull Block support, @NotNull BlockFace face) {

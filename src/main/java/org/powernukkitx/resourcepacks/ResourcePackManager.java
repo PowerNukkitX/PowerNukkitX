@@ -75,6 +75,14 @@ public class ResourcePackManager {
         return getPacks(PackType.BEHAVIOR);
     }
 
+    /**
+     * @return the loaded resource packs, the ones clients download, in the same order as
+     * {@link #getResourceStack()}
+     */
+    public List<ResourcePack> getResourcePacks() {
+        return getPacks(PackType.RESOURCES);
+    }
+
     public ResourcePack getPackById(UUID id) {
         return this.resourcePacksById.get(id);
     }
@@ -128,7 +136,7 @@ public class ResourcePackManager {
                     .tr("nukkit.resources.behavior.success", String.valueOf(behaviorCount)));
         }
         log.info(Server.getInstance().getLanguage()
-                .tr("nukkit.resources.success", String.valueOf(getPacks(PackType.RESOURCES).size())));
+                .tr("nukkit.resources.success", String.valueOf(getResourcePacks().size())));
     }
 
     /**

@@ -512,10 +512,13 @@ public class Server {
             recipesEnabled = recipes;
         }
 
+        final boolean addonsEnabled = settings.addonSettings().enabled();
         final boolean useRegistryCache = settings.performanceSettings().registryCacheEnabled()
-            && creativeInventoryEnabled && recipesEnabled;
+            && creativeInventoryEnabled && recipesEnabled && !addonsEnabled;
         if (settings.performanceSettings().registryCacheEnabled() && !useRegistryCache) {
-            log.info("Registry cache is bypassed because the creative inventory or recipe registry is disabled by gameplay settings");
+            log.info(addonsEnabled
+                    ? "Registry cache is bypassed because addon support is enabled, and behavior packs change the cached data"
+                    : "Registry cache is bypassed because the creative inventory or recipe registry is disabled by gameplay settings");
         }
 
         final RegistryCache registryCache;

@@ -440,6 +440,21 @@ public abstract class Block extends Position implements Metadatable, AxisAligned
     }
 
     /**
+     * @return whether redstone wire on top of this block connects down its sides to wire one block lower
+     */
+    public boolean allowsWireToStepDown() {
+        return true;
+    }
+
+    /**
+     * @return the note block instruments this block sounds above or below a note block, or null when the
+     * vanilla instrument rules decide
+     */
+    public @Nullable BlockDataDriven.InstrumentSound getInstrumentSound() {
+        return null;
+    }
+
+    /**
      * Check if the above space is greater than 0.5 for chests
      *
      * @return Can chest be opened with the above space?

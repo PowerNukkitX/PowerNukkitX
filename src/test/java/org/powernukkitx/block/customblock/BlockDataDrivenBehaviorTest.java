@@ -6,6 +6,7 @@ import org.powernukkitx.addons.parser.BehaviorBlockParser;
 import org.powernukkitx.block.Block;
 import org.powernukkitx.block.BlockID;
 import org.powernukkitx.block.BlockLever;
+import org.powernukkitx.block.BlockNoteblock;
 import org.powernukkitx.block.BlockState;
 import org.powernukkitx.block.PrecipitationBehavior;
 import org.powernukkitx.block.property.type.BlockPropertyType;
@@ -218,7 +219,7 @@ class BlockDataDrivenBehaviorTest {
         BlockDataDriven block = new BlockDataDriven(null, parse("pnxtest:drum_block", "",
                 "{ \"minecraft:instrument_sound\": { \"up\": \"note.bassattack\", \"down\": \"note.none\" } }", "[]"));
 
-        assertEquals(org.powernukkitx.block.BlockNoteblock.Instrument.BASS, block.getInstrumentSound().up());
+        assertEquals(BlockNoteblock.Instrument.BASS, block.getInstrumentSound().up());
         assertEquals(null, block.getInstrumentSound().down());
     }
 }

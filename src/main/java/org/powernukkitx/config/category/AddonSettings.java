@@ -11,5 +11,5 @@ import lombok.experimental.Accessors;
 @Accessors(fluent = true)
 public class AddonSettings extends OkaeriConfig {
     @Comment("pnx.settings.addon.enabled")
-    boolean enabled = true;
+    boolean enabled = false;
 }

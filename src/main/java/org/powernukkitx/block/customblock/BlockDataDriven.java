@@ -627,13 +627,13 @@ public class BlockDataDriven extends Block implements CustomBlock, BlockFlowerPo
      * {@inheritDoc}
      * <p>
      * A {@code tint_method} on the pack's {@code minecraft:map_color} multiplies the colour by that tint of
-     * the biome the block is in.
+     * the biome the block is in; a block in no level keeps its untinted colour.
      */
     @Override
     public BlockColor getColor() {
         BlockColor color = super.getColor();
         BlockColor.Tint tint = spec.behavior().mapTint();
-        if (tint == BlockColor.Tint.NONE) {
+        if (tint == BlockColor.Tint.NONE || level == null) {
             return color;
         }
         BlockColor biome = new BlockColor(0, 0, 0);
@@ -662,15 +662,18 @@ public class BlockDataDriven extends Block implements CustomBlock, BlockFlowerPo
     /**
      * {@inheritDoc}
      * <p>
-     * Refused when the pack's placement filter does not accept {@code target} and {@code face}.
-     * Otherwise the states the block's traits declare are set from the placement first, the way the
-     * client predicts them.
+     * Refused when the pack's placement filter does not accept the block this one attaches to, the one
+     * behind {@code face}, which is not {@code target} when the block replaces it. Otherwise the states
+     * the block's traits declare are set from the placement first, the way the client predicts them.
+     * <p>
+     * A multi-block is refused unless every part fits in the level on a replaceable block. All parts are
+     * set before any neighbour is updated, so no part sees another one missing.
      */
     @Override
     public boolean place(@NotNull Item item, @NotNull Block block, @NotNull Block target, @NotNull BlockFace face,
                          double fx, double fy, double fz, @Nullable Player player) {
         PlacementFilter filter = spec.behavior().placementFilter();
-        if (filter != null && !filter.allowsPlacement(target, face)) {
+        if (filter != null && !filter.allowsPlacement(getSide(face.getOpposite()), face)) {
             return false;
         }
         applyTraits(face, fy, player);
@@ -681,17 +684,22 @@ public class BlockDataDriven extends Block implements CustomBlock, BlockFlowerPo
         }
         BlockFace direction = multiBlockDirection(multiBlock);
         for (int part = 1; part < multiBlock.parts(); part++) {
-            if (!getSide(direction, part).canBeReplaced()) {
+            Block partPosition = getSide(direction, part);
+            if (partPosition.getFloorY() < level.getMinHeight() || partPosition.getFloorY() >= level.getMaxHeight()
+                    || !partPosition.canBeReplaced()) {
                 return false;
             }
         }
-        if (!super.place(item, block, target, face, fx, fy, fz, player)) {
+        if (!level.setBlock(this, this, true, false)) {
             return false;
         }
         for (int part = 1; part < multiBlock.parts(); part++) {
             Block partBlock = this.clone();
             partBlock.setPropertyValue(stateType(MULTI_BLOCK_PART).tryCreateValue(part));
-            getLevel().setBlock(getSide(direction, part), partBlock, true, true);
+            level.setBlock(getSide(direction, part), partBlock, true, false);
+        }
+        for (int part = 0; part < multiBlock.parts(); part++) {
+            level.updateAround(getSide(direction, part));
         }
         return true;
     }
@@ -713,14 +721,39 @@ public class BlockDataDriven extends Block implements CustomBlock, BlockFlowerPo
                 if (part == brokenPart) {
                     continue;
                 }
-                int offset = part - brokenPart;
-                Block other = offset > 0 ? getSide(direction, offset) : getSide(direction.getOpposite(), -offset);
-                if (getId().equals(other.getId()) && Integer.valueOf(part).equals(other.getPropertyValue(MULTI_BLOCK_PART))) {
+                Block other = partBlock(direction, brokenPart, part);
+                if (isPart(other, part)) {
                     getLevel().setBlock(other, Block.get(BlockID.AIR), true, true);
                 }
             }
         }
         return super.onBreak(item);
+    }
+
+    /**
+     * @return whether every other part of this multi-block is still in place, which it is not once something
+     * other than breaking it, such as an explosion or a piston, removed one
+     */
+    private boolean multiBlockIntact(MultiBlock multiBlock) {
+        if (!(getPropertyValue(MULTI_BLOCK_PART) instanceof Integer ownPart)) {
+            return true;
+        }
+        BlockFace direction = multiBlockDirection(multiBlock);
+        for (int part = 0; part < multiBlock.parts(); part++) {
+            if (part != ownPart && !isPart(partBlock(direction, ownPart, part), part)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private Block partBlock(BlockFace direction, int ownPart, int part) {
+        int offset = part - ownPart;
+        return offset > 0 ? getSide(direction, offset) : getSide(direction.getOpposite(), -offset);
+    }
+
+    private boolean isPart(Block block, int part) {
+        return getId().equals(block.getId()) && Integer.valueOf(part).equals(block.getPropertyValue(MULTI_BLOCK_PART));
     }
 
     private BlockFace multiBlockDirection(MultiBlock multiBlock) {
@@ -882,10 +915,16 @@ public class BlockDataDriven extends Block implements CustomBlock, BlockFlowerPo
     /**
      * {@inheritDoc}
      * <p>
-     * A block with a placement filter breaks, dropping its loot, once no neighbour supports it any more.
+     * A block with a placement filter breaks, dropping its loot, once no neighbour supports it any more. A part
+     * of a multi-block whose other parts are gone disappears without dropping anything.
      */
     @Override
     public int onUpdate(int type) {
+        MultiBlock multiBlock = spec.behavior().multiBlock();
+        if (type == Level.BLOCK_UPDATE_NORMAL && multiBlock != null && !multiBlockIntact(multiBlock)) {
+            this.getLevel().setBlock(this, Block.get(BlockID.AIR), true, true);
+            return Level.BLOCK_UPDATE_NORMAL;
+        }
         PlacementFilter filter = spec.behavior().placementFilter();
         if (type == Level.BLOCK_UPDATE_NORMAL && filter != null && !filter.isSupported(this)) {
             this.getLevel().useBreakOn(this);
@@ -937,17 +976,33 @@ public class BlockDataDriven extends Block implements CustomBlock, BlockFlowerPo
         if (spec.behavior().support() == SupportShape.FENCE) {
             return side == BlockFace.UP;
         }
-        if (stateData.collisionBoxes() == null) {
+        float[][] boxes = stateData.collisionBoxes();
+        if (boxes == null) {
             return super.isSolid(side);
         }
-        float[] bounds = stateData.bounds();
-        if (bounds == null) {
-            return false;
+        for (float[] box : boxes) {
+            if (coversFace(box, side)) {
+                return true;
+            }
         }
+        return false;
+    }
+
+    /**
+     * @return whether a collision box fills the whole face of the block on {@code side}
+     */
+    private static boolean coversFace(float[] box, BlockFace side) {
+        float edge = 0.001f;
+        boolean fullX = box[0] <= edge && box[3] >= 1 - edge;
+        boolean fullY = box[1] <= edge && box[4] >= 1 - edge;
+        boolean fullZ = box[2] <= edge && box[5] >= 1 - edge;
         return switch (side) {
-            case UP -> bounds[4] - bounds[1] >= 0.999f;
-            case DOWN -> bounds[1] <= 0.001f;
-            default -> true;
+            case UP -> fullX && fullZ && box[4] >= 1 - edge;
+            case DOWN -> fullX && fullZ && box[1] <= edge;
+            case NORTH -> fullX && fullY && box[2] <= edge;
+            case SOUTH -> fullX && fullY && box[5] >= 1 - edge;
+            case WEST -> fullY && fullZ && box[0] <= edge;
+            case EAST -> fullY && fullZ && box[3] >= 1 - edge;
         };
     }
 
@@ -968,8 +1023,11 @@ public class BlockDataDriven extends Block implements CustomBlock, BlockFlowerPo
 
 
     /**
-     * @return the note block instruments the block sounds, or null when it sounds the default harp
+     * {@inheritDoc}
+     * <p>
+     * From the pack's {@code minecraft:instrument_sound}.
      */
+    @Override
     public @Nullable InstrumentSound getInstrumentSound() {
         return spec.behavior().instrumentSound();
     }
@@ -1008,9 +1066,11 @@ public class BlockDataDriven extends Block implements CustomBlock, BlockFlowerPo
     }
 
     /**
-     * @return whether redstone wire on top of the block connects to wire one block lower beside it, from
-     * {@code allows_wire_to_step_down} of {@code minecraft:redstone_conductivity}
+     * {@inheritDoc}
+     * <p>
+     * From {@code allows_wire_to_step_down} of {@code minecraft:redstone_conductivity}.
      */
+    @Override
     public boolean allowsWireToStepDown() {
         return spec.behavior().wireStepsDown();
     }

@@ -1,11 +1,11 @@
 package org.powernukkitx.addons;
 
-import org.powernukkitx.Server;
 import org.powernukkitx.addons.parser.BehaviorBlockParser;
 import org.powernukkitx.addons.parser.BehaviorItemParser;
 import org.powernukkitx.addons.parser.BehaviorRecipeParser;
 import org.powernukkitx.addons.parser.ItemCatalogParser;
 import org.powernukkitx.addons.parser.LootTableParser;
+import org.powernukkitx.level.loot.LootTable;
 import org.powernukkitx.registry.Registries;
 import org.powernukkitx.resourcepacks.ResourcePack;
 import org.powernukkitx.resourcepacks.ResourcePackManager;
@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -79,7 +80,6 @@ public final class AddonManager {
         if (behaviorPacks.isEmpty()) {
             return;
         }
-        warnAboutRegistryCache();
 
         int blockCount = 0;
         int itemCount = 0;
@@ -116,17 +116,6 @@ public final class AddonManager {
     }
 
     /**
-     * The cached creative and recipe packets are built before packs are read, so they
-     * would not contain any addon content.
-     */
-    private void warnAboutRegistryCache() {
-        if (Server.getInstance().getSettings().performanceSettings().registryCacheEnabled()) {
-            log.warn("registryCacheEnabled does not work together with behavior packs: the cached creative "
-                    + "and recipe data is built without addon content. Disable it in pnx.yml.");
-        }
-    }
-
-    /**
      * Blocks are loaded before items so that an item document reusing a block's identifier is
      * recognised as that block's item form rather than registered twice.
      */
@@ -137,7 +126,7 @@ public final class AddonManager {
                 continue;
             }
             JsonObject root = readJson(zip, entryName, pack.getPackName());
-            if (root != null && blockParser.parseAndRegister(pack.getPackName(), entryName, root) != null) {
+            if (root != null && read(pack, entryName, () -> blockParser.parseAndRegister(pack.getPackName(), entryName, root)) != null) {
                 count++;
             }
         }
@@ -154,7 +143,7 @@ public final class AddonManager {
             if (root == null) {
                 continue;
             }
-            if (itemParser.parseAndRegister(pack.getPackName(), entryName, root) != null) {
+            if (read(pack, entryName, () -> itemParser.parseAndRegister(pack.getPackName(), entryName, root)) != null) {
                 count++;
             }
         }
@@ -177,7 +166,8 @@ public final class AddonManager {
             }
             JsonObject root = readJson(zip, entryName, pack.getPackName());
             if (root != null) {
-                count += recipeParser.parseAndRegister(pack.getPackName(), entryName, root);
+                Integer registered = read(pack, entryName, () -> recipeParser.parseAndRegister(pack.getPackName(), entryName, root));
+                count += registered == null ? 0 : registered;
             }
         }
         return count;
@@ -194,7 +184,7 @@ public final class AddonManager {
             }
             JsonObject root = readJson(zip, entryName, pack.getPackName());
             if (root != null) {
-                itemCatalogParser.parse(pack.getPackName(), root);
+                read(pack, entryName, () -> itemCatalogParser.parse(pack.getPackName(), root));
             }
         }
     }
@@ -210,8 +200,9 @@ public final class AddonManager {
                 continue;
             }
             JsonObject root = readJson(zip, entryName, pack.getPackName());
-            if (root != null) {
-                Registries.LOOT_TABLE.register(entryName, lootTableParser.parse(pack.getPackName(), root));
+            LootTable table = root == null ? null : read(pack, entryName, () -> lootTableParser.parse(pack.getPackName(), root));
+            if (table != null) {
+                Registries.LOOT_TABLE.register(entryName, table);
                 count++;
             }
         }
@@ -250,6 +241,21 @@ public final class AddonManager {
             byDirectory.computeIfAbsent(name.substring(0, slash + 1), _ -> new ArrayList<>()).add(name);
         }
         return byDirectory;
+    }
+
+    /**
+     * Runs one document's parser, so a document the parser fails on is logged and skipped instead of stopping
+     * the server from starting.
+     *
+     * @return what the parser returned, or null when it failed
+     */
+    private static <T> @Nullable T read(ResourcePack pack, String entryName, Supplier<T> parser) {
+        try {
+            return parser.get();
+        } catch (RuntimeException e) {
+            log.error("Behavior pack '{}': could not load {}", pack.getPackName(), entryName, e);
+            return null;
+        }
     }
 
     private static @Nullable JsonObject readJson(ZipFile zip, String entryName, String packName) {

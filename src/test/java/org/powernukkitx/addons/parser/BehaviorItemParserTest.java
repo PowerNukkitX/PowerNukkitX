@@ -5,6 +5,7 @@ import org.powernukkitx.block.Block;
 import org.powernukkitx.block.BlockComposter;
 import org.powernukkitx.block.BlockID;
 import org.powernukkitx.addons.AddonFeatureTracker;
+import org.powernukkitx.event.entity.EntityDamageEvent.DamageCause;
 import org.powernukkitx.item.Item;
 import org.powernukkitx.item.ItemID;
 import org.powernukkitx.item.customitem.CustomItemDefinition;
@@ -337,8 +338,8 @@ class BehaviorItemParserTest {
 
         ItemDataDriven item = (ItemDataDriven) Item.get(id);
         assertEquals("record.cat", item.getRecord().soundEvent());
-        assertTrue(item.absorbs(org.powernukkitx.event.entity.EntityDamageEvent.DamageCause.ENTITY_ATTACK));
-        assertFalse(item.absorbs(org.powernukkitx.event.entity.EntityDamageEvent.DamageCause.FALL));
+        assertTrue(item.absorbs(DamageCause.ENTITY_ATTACK));
+        assertFalse(item.absorbs(DamageCause.FALL));
         assertTrue(tracker.isEmpty());
     }
 }
