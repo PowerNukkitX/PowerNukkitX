@@ -5050,11 +5050,10 @@ public class Level implements Metadatable, LiquidUpdateAccess {
         }
 
         if (player != null) {
-            if (!block.isBlockPlacementAllowed(player, item, target)) {
-                return null;
-            }
-
             BlockPlaceEvent event = new BlockPlaceEvent(player, hand, block, target, item);
+            if (!block.isBlockPlacementAllowed(player, item, target)) {
+                event.setCancelled();
+            }
             if (!player.isOp() && isInSpawnRadius(target)) {
                 event.setCancelled();
             }

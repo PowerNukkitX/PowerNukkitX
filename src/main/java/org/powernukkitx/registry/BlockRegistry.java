@@ -75,7 +75,6 @@ import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtType;
 import org.cloudburstmc.nbt.NbtUtils;
 import org.cloudburstmc.protocol.bedrock.data.ServerBlockProperty;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.UnmodifiableView;
 
 import javax.annotation.Nullable;
@@ -120,7 +119,7 @@ public final class BlockRegistry implements BlockID, IRegistry<String, Block, Cl
      * @param identifier a namespaced block identifier or alias
      * @return the registered identifier, or null if no block is registered for it
      */
-    public @Nullable String findRegisteredIdentifier(@NotNull String identifier) {
+    public @Nullable String findRegisteredIdentifier(String identifier) {
         if (CACHE_CONSTRUCTORS.containsKey(identifier)) {
             return identifier;
         }

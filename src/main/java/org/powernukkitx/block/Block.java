@@ -1473,7 +1473,7 @@ public abstract class Block extends Position implements Metadatable, AxisAligned
     }
 
     public final boolean isBlockChangeAllowed(@Nullable Player player) {
-        return isBlockChangeAllowed(player, null, null);
+        return isBlockChangeAllowed(player, p -> matchesAdventureBlock(p.getInventory().getItemInMainHand(), "CanDestroy", getId()));
     }
 
     /**
@@ -1486,10 +1486,10 @@ public abstract class Block extends Position implements Metadatable, AxisAligned
      * @return whether the placement passes the block change checks
      */
     public final boolean isBlockPlacementAllowed(@NotNull Player player, @NotNull Item item, @NotNull Block target) {
-        return isBlockChangeAllowed(player, item, target);
+        return isBlockChangeAllowed(player, p -> matchesAdventureBlock(item, "CanPlaceOn", target.getId()));
     }
 
-    private boolean isBlockChangeAllowed(@Nullable Player player, @Nullable Item placingItem, @Nullable Block target) {
+    private boolean isBlockChangeAllowed(@Nullable Player player, Predicate<Player> adventureCheck) {
         if (isBlockChangeAllowed()) {
             int height = (int) (this.getY() - 1);
             for (int i = height; i >= getLevel().getMinHeight(); i--) {
@@ -1502,13 +1502,7 @@ public abstract class Block extends Position implements Metadatable, AxisAligned
             }
             if (player == null) return true;
 
-            if (!player.isAdventure()) {
-                return true;
-            }
-            if (placingItem != null && target != null) {
-                return matchesAdventureBlock(placingItem, "CanPlaceOn", target.getId());
-            }
-            return matchesAdventureBlock(player.getInventory().getItemInMainHand(), "CanDestroy", getId());
+            return !player.isAdventure() || adventureCheck.test(player);
         }
         return player != null && player.isCreative() && player.isOp();
     }

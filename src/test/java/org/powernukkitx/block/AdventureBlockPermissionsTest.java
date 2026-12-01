@@ -22,6 +22,7 @@ import org.powernukkitx.nbt.tag.ListTag;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -57,6 +58,35 @@ class AdventureBlockPermissionsTest {
             assertTrue(level.getBlock(position).isBlockChangeAllowed(player));
         } finally {
             level.setBlock(position, Block.get(BlockID.AIR), false, false);
+        }
+    }
+
+    @Test
+    void adventureCanDestroyAcceptsOnlyListedBlocks() {
+        Player player = mock(Player.class);
+        HumanInventory inventory = mock(HumanInventory.class);
+        when(player.isAdventure()).thenReturn(true);
+        when(player.getInventory()).thenReturn(inventory);
+        Vector3 pos = new Vector3(88, level.getMinHeight(), 88);
+        level.setBlock(pos, Block.get(BlockID.STONE), false, false);
+        try {
+            Block stone = level.getBlock(pos);
+            Item pickaxe = Item.get(ItemID.STONE_PICKAXE);
+            when(inventory.getItemInMainHand()).thenReturn(pickaxe);
+
+            pickaxe.setCanDestroy(new Block[]{Block.get(BlockID.STONE)});
+            assertTrue(stone.isBlockChangeAllowed(player));
+
+            pickaxe.setCanDestroy(new Block[]{Block.get(BlockID.DIRT)});
+            assertFalse(stone.isBlockChangeAllowed(player));
+
+            pickaxe.setNbt(new CompoundTag());
+            assertFalse(stone.isBlockChangeAllowed(player));
+
+            pickaxe.setNbt(new CompoundTag().putCompound("CanDestroy", new CompoundTag()));
+            assertFalse(stone.isBlockChangeAllowed(player));
+        } finally {
+            level.setBlock(pos, Block.get(BlockID.AIR), false, false);
         }
     }
 
