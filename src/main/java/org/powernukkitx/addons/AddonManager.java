@@ -91,12 +91,13 @@ public final class AddonManager {
                 continue;
             }
             try (ZipFile zip = new ZipFile(file, StandardCharsets.UTF_8)) {
-                Map<String, List<String>> entries = indexEntries(zip);
-                blockCount += loadBlocks(pack, zip, entries.getOrDefault("blocks/", List.of()));
-                itemCount += loadItems(pack, zip, entries.getOrDefault("items/", List.of()));
-                recipeCount += loadRecipes(pack, zip, entries.getOrDefault("recipes/", List.of()));
-                loadItemCatalog(pack, zip, entries.getOrDefault("item_catalog/", List.of()));
-                lootTableCount += loadLootTables(pack, zip, entries.getOrDefault("loot_tables/", List.of()));
+                String root = packRoot(zip);
+                Map<String, List<String>> entries = indexEntries(zip, root);
+                blockCount += loadBlocks(pack, zip, root, entries.getOrDefault("blocks/", List.of()));
+                itemCount += loadItems(pack, zip, root, entries.getOrDefault("items/", List.of()));
+                recipeCount += loadRecipes(pack, zip, root, entries.getOrDefault("recipes/", List.of()));
+                loadItemCatalog(pack, zip, root, entries.getOrDefault("item_catalog/", List.of()));
+                lootTableCount += loadLootTables(pack, zip, root, entries.getOrDefault("loot_tables/", List.of()));
                 trackUnsupportedSections(pack, entries);
             } catch (IOException e) {
                 log.error("Failed to read behavior pack {}", pack.getPackName(), e);
@@ -119,31 +120,31 @@ public final class AddonManager {
      * Blocks are loaded before items so that an item document reusing a block's identifier is
      * recognised as that block's item form rather than registered twice.
      */
-    private int loadBlocks(ResourcePack pack, ZipFile zip, List<String> entryNames) {
+    private int loadBlocks(ResourcePack pack, ZipFile zip, String root, List<String> entryNames) {
         int count = 0;
         for (String entryName : entryNames) {
             if (!entryName.toLowerCase(Locale.ENGLISH).endsWith(".json")) {
                 continue;
             }
-            JsonObject root = readJson(zip, entryName, pack.getPackName());
-            if (root != null && read(pack, entryName, () -> blockParser.parseAndRegister(pack.getPackName(), entryName, root)) != null) {
+            JsonObject document = readJson(zip, root + entryName, pack.getPackName());
+            if (document != null && read(pack, entryName, () -> blockParser.parseAndRegister(pack.getPackName(), entryName, document)) != null) {
                 count++;
             }
         }
         return count;
     }
 
-    private int loadItems(ResourcePack pack, ZipFile zip, List<String> entryNames) {
+    private int loadItems(ResourcePack pack, ZipFile zip, String root, List<String> entryNames) {
         int count = 0;
         for (String entryName : entryNames) {
             if (!entryName.toLowerCase(Locale.ENGLISH).endsWith(".json")) {
                 continue;
             }
-            JsonObject root = readJson(zip, entryName, pack.getPackName());
+            JsonObject document = readJson(zip, root + entryName, pack.getPackName());
             if (root == null) {
                 continue;
             }
-            if (read(pack, entryName, () -> itemParser.parseAndRegister(pack.getPackName(), entryName, root)) != null) {
+            if (read(pack, entryName, () -> itemParser.parseAndRegister(pack.getPackName(), entryName, document)) != null) {
                 count++;
             }
         }
@@ -155,7 +156,7 @@ public final class AddonManager {
      * resolved against the item registry as they are parsed. They are not read at all while
      * recipes are disabled in the gameplay settings.
      */
-    private int loadRecipes(ResourcePack pack, ZipFile zip, List<String> entryNames) {
+    private int loadRecipes(ResourcePack pack, ZipFile zip, String root, List<String> entryNames) {
         if (!Registries.RECIPE.isEnabled()) {
             return 0;
         }
@@ -164,9 +165,9 @@ public final class AddonManager {
             if (!entryName.toLowerCase(Locale.ENGLISH).endsWith(".json")) {
                 continue;
             }
-            JsonObject root = readJson(zip, entryName, pack.getPackName());
+            JsonObject document = readJson(zip, root + entryName, pack.getPackName());
             if (root != null) {
-                Integer registered = read(pack, entryName, () -> recipeParser.parseAndRegister(pack.getPackName(), entryName, root));
+                Integer registered = read(pack, entryName, () -> recipeParser.parseAndRegister(pack.getPackName(), entryName, document));
                 count += registered == null ? 0 : registered;
             }
         }
@@ -177,14 +178,14 @@ public final class AddonManager {
      * The catalog sorts the pack's items and blocks into creative groups, so it is read once they are
      * registered.
      */
-    private void loadItemCatalog(ResourcePack pack, ZipFile zip, List<String> entryNames) {
+    private void loadItemCatalog(ResourcePack pack, ZipFile zip, String root, List<String> entryNames) {
         for (String entryName : entryNames) {
             if (!entryName.toLowerCase(Locale.ENGLISH).endsWith(".json")) {
                 continue;
             }
-            JsonObject root = readJson(zip, entryName, pack.getPackName());
+            JsonObject document = readJson(zip, root + entryName, pack.getPackName());
             if (root != null) {
-                read(pack, entryName, () -> itemCatalogParser.parse(pack.getPackName(), root));
+                read(pack, entryName, () -> itemCatalogParser.parse(pack.getPackName(), document));
             }
         }
     }
@@ -193,14 +194,14 @@ public final class AddonManager {
      * Loot tables are looked up by path when loot is generated, so they may load after the
      * blocks that reference them.
      */
-    private int loadLootTables(ResourcePack pack, ZipFile zip, List<String> entryNames) {
+    private int loadLootTables(ResourcePack pack, ZipFile zip, String root, List<String> entryNames) {
         int count = 0;
         for (String entryName : entryNames) {
             if (!entryName.toLowerCase(Locale.ENGLISH).endsWith(".json")) {
                 continue;
             }
-            JsonObject root = readJson(zip, entryName, pack.getPackName());
-            LootTable table = root == null ? null : read(pack, entryName, () -> lootTableParser.parse(pack.getPackName(), root));
+            JsonObject document = readJson(zip, root + entryName, pack.getPackName());
+            LootTable table = document == null ? null : read(pack, entryName, () -> lootTableParser.parse(pack.getPackName(), document));
             if (table != null) {
                 Registries.LOOT_TABLE.register(entryName, table);
                 count++;
@@ -218,14 +219,34 @@ public final class AddonManager {
     }
 
     /**
-     * Walks the zip once and groups its files by the top-level directory they sit in, so
-     * that reading several sections of a pack does not mean walking a several-thousand
-     * entry archive once per section.
-     *
-     * @return directory name including its trailing slash, mapped to every file at or
-     * below it, of any type
+     * @return the directory holding the pack's {@code manifest.json}, with its trailing slash, or the
+     * empty string when the manifest sits at the top of the zip; packs zipped from their folder have it
+     * one level down
      */
-    private static Map<String, List<String>> indexEntries(ZipFile zip) {
+    private static String packRoot(ZipFile zip) {
+        String root = null;
+        Enumeration<? extends ZipEntry> entries = zip.entries();
+        while (entries.hasMoreElements()) {
+            String name = entries.nextElement().getName();
+            if (name.equals("manifest.json") || name.endsWith("/manifest.json")) {
+                String directory = name.substring(0, name.length() - "manifest.json".length());
+                if (root == null || directory.length() < root.length()) {
+                    root = directory;
+                }
+            }
+        }
+        return root == null ? "" : root;
+    }
+
+    /**
+     * Walks the zip once and groups the files below {@code root} by the directory they sit in
+     * directly below it, so that reading several sections of a pack does not mean walking a
+     * several-thousand entry archive once per section.
+     *
+     * @return directory name relative to {@code root} including its trailing slash, mapped to
+     * every file at or below it, of any type, by its path relative to {@code root}
+     */
+    private static Map<String, List<String>> indexEntries(ZipFile zip, String root) {
         Map<String, List<String>> byDirectory = new LinkedHashMap<>();
         Enumeration<? extends ZipEntry> entries = zip.entries();
         while (entries.hasMoreElements()) {
@@ -233,7 +254,10 @@ public final class AddonManager {
             if (entry.isDirectory()) {
                 continue;
             }
-            String name = entry.getName();
+            if (!entry.getName().startsWith(root)) {
+                continue;
+            }
+            String name = entry.getName().substring(root.length());
             int slash = name.indexOf('/');
             if (slash < 0) {
                 continue;
