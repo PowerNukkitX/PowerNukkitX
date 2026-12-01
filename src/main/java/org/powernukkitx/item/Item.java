@@ -2589,11 +2589,12 @@ public abstract class Item implements Cloneable, ItemID {
      * @param material the item offered to repair this one in an anvil
      * @return the durability one {@code material} restores through this custom item's {@code minecraft:repairable},
      * a number or a Molang expression; 0 when the expression needs a context, or -1 when this item has no such
-     * component or it does not list {@code material}
+     * component, it does not list {@code material}, or {@code material} is the same item, which combines as vanilla
+     * tools do
      */
     public int getRepairAmount(@NotNull Item material) {
         CompoundTag repairable = getCustomItemComponent("minecraft:repairable");
-        if (repairable == null) {
+        if (repairable == null || Objects.equals(getId(), material.getId())) {
             return -1;
         }
         for (CompoundTag entry : repairable.getList("repair_items", CompoundTag.class).getAll()) {
