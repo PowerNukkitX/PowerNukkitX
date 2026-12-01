@@ -529,6 +529,7 @@ public class PlayerSessionHolder {
         if (this.spawnBacklog.size() >= MAX_SPAWN_BACKLOG) {
             log.warn("{}: sent more than {} packets while its player was being created",
                 this.session.getSocketAddress(), MAX_SPAWN_BACKLOG);
+            this.spawnBacklog.clear();
             this.disconnect(DisconnectFailReason.UNKNOWN, "Too many packets while joining");
             return;
         }
