@@ -21,6 +21,7 @@ import org.powernukkitx.permission.Permissible;
 import org.powernukkitx.plugin.InternalPlugin;
 import org.powernukkitx.plugin.PluginBase;
 import org.powernukkitx.utils.TextFormat;
+import org.powernukkitx.utils.UUIDValidator;
 import io.netty.util.internal.EmptyArrays;
 import lombok.Getter;
 import lombok.Setter;
@@ -634,7 +635,7 @@ public abstract class Command {
         Player player = Server.getInstance().getPlayerByDisplayName(arg);
         if (player == null && sender != null && sender.hasPermission(TARGET_REAL_NAME_PERMISSION)) {
             player = Server.getInstance().getPlayer(arg);
-            if (player == null){
+            if (player == null) {
                 player = findPlayerByIdentifier(arg);
             }
         }
@@ -642,16 +643,16 @@ public abstract class Command {
     }
 
     private static @Nullable Player findPlayerByIdentifier(String arg) {
-        if (arg.length() == 36){
-            try {
-                return Server.getInstance().getPlayer(UUID.fromString(arg)).orElse(null);
-            } catch (IllegalArgumentException e) {
-                //Try it as an XUID
-            }
+        if (arg == null || arg.isEmpty()) {
+            return null;
         }
 
-        for (Player online : Server.getInstance().getOnlinePlayers().values()){
-            if (arg.equals(online.getXUID())){
+        if (UUIDValidator.isValidUUID(arg)) {
+            return Server.getInstance().getPlayer(UUID.fromString(arg)).orElse(null);
+        }
+
+        for (Player online : Server.getInstance().getOnlinePlayers().values()) {
+            if (arg.equals(online.getXUID())) {
                 return online;
             }
         }

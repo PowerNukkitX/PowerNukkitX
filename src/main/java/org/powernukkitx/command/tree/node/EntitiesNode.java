@@ -15,7 +15,7 @@ import java.util.List;
  * <p>
  * This node is used for all command parameters of type {@link org.powernukkitx.command.data.CommandParamType#TARGET TARGET}
  * if no custom {@link IParamNode} is specified. It supports entity selectors, player names, and player UUIDs or XUIDs.
- * * <p>
+ * <p>
  * <b>Features:</b>
  * <ul>
  *   <li>Parses entity selectors (e.g., @a, @e[type=player], etc.) using {@link EntitySelectorAPI}.</li>

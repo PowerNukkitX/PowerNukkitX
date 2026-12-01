@@ -48,7 +48,6 @@ public class PlayersNode extends TargetNode<Player> {
         fill(arg, paramList.getParamTree().getSender());
     }
 
-    //todo support uuid or xuid
     @Override
     public void fill(String arg, CommandSender sender) {
         if (arg.isBlank()) {

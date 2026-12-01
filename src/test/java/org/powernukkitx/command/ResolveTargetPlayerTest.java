@@ -5,6 +5,9 @@ import org.powernukkitx.Server;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 import java.util.Map;
@@ -26,7 +29,6 @@ class ResolveTargetPlayerTest {
     private MockedStatic<Server> singleton;
     private Server server;
     private Player target;
-    private Player unsigned;
 
     @BeforeEach
     void setUp() {
@@ -34,12 +36,11 @@ class ResolveTargetPlayerTest {
         when(target.getUniqueId()).thenReturn(TARGET_UUID);
         when(target.getXUID()).thenReturn(TARGET_XUID);
 
-        unsigned = mock(Player.class);
-        when(unsigned.getUniqueId()).thenReturn(UUID.randomUUID());
+        Player unsigned = mock(Player.class);
         when(unsigned.getXUID()).thenReturn("");
 
         server = mock(Server.class);
-        when(server.getOnlinePlayers()).thenReturn(Map.of(TARGET_UUID, target, unsigned.getUniqueId(), unsigned));
+        when(server.getOnlinePlayers()).thenReturn(Map.of(TARGET_UUID, target, UUID.randomUUID(), unsigned));
         when(server.getPlayer(any(UUID.class))).thenReturn(Optional.empty());
         when(server.getPlayer(TARGET_UUID)).thenReturn(Optional.of(target));
 
@@ -86,11 +87,22 @@ class ResolveTargetPlayerTest {
         assertNull(Command.resolveTargetPlayer(null, TARGET_XUID));
     }
 
-    @Test
-    void shortenedUuidFormIsNotATarget() {
-        // UUID.fromString would parse this, but it is not the canonical form a UUID target must use.
-        assertNull(Command.resolveTargetPlayer(sender(true), "0-0-0-0-0"));
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "0-0-0-0-0",
+            "000000000-000-0000-0000-000000000000",
+            "2g1c9a4e-3b7d-4c8e-9a1f-6d5e4c3b2a10",
+            "2f1c9a4e_3b7d_4c8e_9a1f_6d5e4c3b2a10"
+    })
+    void malformedUuidIsNotATarget(String arg) {
+        assertNull(Command.resolveTargetPlayer(sender(true), arg));
         verify(server, never()).getPlayer(any(UUID.class));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void nullOrEmptyIdentifierDoesNotMatchUnsignedPlayer(String arg) {
+        assertNull(Command.resolveTargetPlayer(sender(true), arg));
     }
 
     @Test
