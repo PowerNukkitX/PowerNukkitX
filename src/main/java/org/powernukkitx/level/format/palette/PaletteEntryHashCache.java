@@ -37,8 +37,8 @@ public final class PaletteEntryHashCache {
 
     /**
      * @return a probe for the entry at the reader index, or {@code null} if it cannot be cached. The
-     * probe belongs to the calling thread and stays valid until that thread probes again, so it must
-     * be passed to {@link #lookup} and {@link #remember} before any other entry is probed.
+     * probe belongs to the calling thread and must be passed to {@link #lookup} and, on a miss, to
+     * {@link #remember} before that thread probes again; a hit or {@link #remember} releases it.
      */
     public static @Nullable Probe probe(ByteBuf buf) {
         final int start = buf.readerIndex();
@@ -52,20 +52,27 @@ public final class PaletteEntryHashCache {
     /** On a hit the reader index is moved past the entry; on a miss the buffer is left untouched. */
     public static @Nullable Entry lookup(Probe probe, ByteBuf buf) {
         final Entry entry = CACHE.get(probe);
-        if (entry != null) buf.readerIndex(probe.end);
+        if (entry != null) {
+            buf.readerIndex(probe.end);
+            probe.buf = null;
+        }
         return entry;
     }
 
     public static void remember(Probe probe, int readerEnd, int storedVersion, int blockRuntimeId) {
-        if (probe.end != readerEnd) return;
-        final long cost = probe.length + ENTRY_OVERHEAD;
-        if (USED_BYTES.get() + cost > MAX_BYTES) return;
-        if (USED_BYTES.addAndGet(cost) > MAX_BYTES) {
-            USED_BYTES.addAndGet(-cost);
-            return;
-        }
-        if (CACHE.putIfAbsent(probe.toKey(), new Entry(storedVersion, blockRuntimeId)) != null) {
-            USED_BYTES.addAndGet(-cost);
+        try {
+            if (probe.end != readerEnd) return;
+            final long cost = probe.length + ENTRY_OVERHEAD;
+            if (USED_BYTES.get() + cost > MAX_BYTES) return;
+            if (USED_BYTES.addAndGet(cost) > MAX_BYTES) {
+                USED_BYTES.addAndGet(-cost);
+                return;
+            }
+            if (CACHE.putIfAbsent(probe.toKey(), new Entry(storedVersion, blockRuntimeId)) != null) {
+                USED_BYTES.addAndGet(-cost);
+            }
+        } finally {
+            probe.buf = null;
         }
     }
 
@@ -157,7 +164,7 @@ public final class PaletteEntryHashCache {
     public static final class Probe {
         /** Set on a stored key, {@code null} on a thread's scratch probe. */
         private byte @Nullable [] bytes;
-        /** Set on a scratch probe, {@code null} on a stored key; only read within [start, end). */
+        /** Set on a scratch probe until it is looked up with a hit or remembered; only read within [start, end). */
         private @Nullable ByteBuf buf;
         private int start;
         private int end;
@@ -183,7 +190,13 @@ public final class PaletteEntryHashCache {
             this.length = end - start;
             // Must match Arrays.hashCode(byte[]) so a scratch probe finds its stored key.
             int h = 1;
-            for (int i = start; i < end; i++) h = 31 * h + buf.getByte(i);
+            if (buf.hasArray()) {
+                final byte[] a = buf.array();
+                final int off = buf.arrayOffset();
+                for (int i = start; i < end; i++) h = 31 * h + a[off + i];
+            } else {
+                for (int i = start; i < end; i++) h = 31 * h + buf.getByte(i);
+            }
             this.hash = h;
         }
 
@@ -200,6 +213,10 @@ public final class PaletteEntryHashCache {
             if (this == o) return true;
             if (!(o instanceof Probe other) || other.hash != hash || other.length != length) return false;
             if (bytes != null && other.bytes != null) return Arrays.equals(bytes, other.bytes);
+            if (bytes == null && other.bytes != null && buf.hasArray()) {
+                final int from = buf.arrayOffset() + start;
+                return Arrays.equals(buf.array(), from, from + length, other.bytes, 0, length);
+            }
             for (int i = 0; i < length; i++) {
                 if (byteAt(i) != other.byteAt(i)) return false;
             }

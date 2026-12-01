@@ -378,8 +378,6 @@ public class Palette<V> {
         byteBuf.markReaderIndex();
         final int storedVersion;
         final int blockRuntimeId;
-        // Probed before any stream is opened: a cached entry must not pay for the three readers the
-        // NBT parse needs.
         final PaletteEntryHashCache.Probe cacheProbe = PaletteEntryHashCache.probe(byteBuf);
         final PaletteEntryHashCache.Entry cached = cacheProbe == null ? null : PaletteEntryHashCache.lookup(cacheProbe, byteBuf);
         if (cached != null) {

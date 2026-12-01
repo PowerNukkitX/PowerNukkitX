@@ -307,12 +307,7 @@ class PaletteEntryHashCacheTest {
         return result;
     }
 
-    /**
-     * The cache inside its real caller. The tests above drive it through hand-written copies of the
-     * head of {@link Palette#addBlockPalette}, which cannot notice a later change to that reader;
-     * these go through {@link Palette#readFromStoragePersistent} itself, so they can. Needs the block
-     * registries, hence the fixture.
-     */
+    /** Reads through {@link Palette#readFromStoragePersistent}. */
     @Nested
     @ExtendWith(GameMockExtension.class)
     class ThroughPalette {
@@ -335,23 +330,6 @@ class PaletteEntryHashCacheTest {
             assertEquals(stored, PaletteEntryHashCache.size(), "a second read must add nothing");
             for (int i = 0; i < ChunkSection.SIZE; i++) {
                 assertEquals(cold.get(i), warm.get(i), "block at " + i);
-            }
-        }
-
-        @Test
-        void aColdCacheReadsTheSameSectionAsAWarmOne() {
-            byte[] section = writeSection();
-
-            Palette<BlockState> warm = new Palette<>(BlockAir.STATE);
-            warm.readFromStoragePersistent(Unpooled.wrappedBuffer(section), recording(new ArrayList<>()));
-            warm.readFromStoragePersistent(Unpooled.wrappedBuffer(section), recording(new ArrayList<>()));
-
-            PaletteEntryHashCache.clear();
-            Palette<BlockState> cold = new Palette<>(BlockAir.STATE);
-            cold.readFromStoragePersistent(Unpooled.wrappedBuffer(section), recording(new ArrayList<>()));
-
-            for (int i = 0; i < ChunkSection.SIZE; i++) {
-                assertEquals(warm.get(i), cold.get(i), "block at " + i);
             }
         }
 
