@@ -2177,7 +2177,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
                             if (queuedUpdate.neighbor != null) {
                                 block.onNeighborChange(queuedUpdate.neighbor.getOpposite());
                             }
-                        } catch (Exception | StackOverflowError e){
+                        } catch (Exception | StackOverflowError e) {
                             log.error("Error updating block {} at {}, {}, {} in level {}", block.getId(), block.getFloorX(), block.getFloorY(), block.getFloorZ(), this.getName(), e);
                         }
                     }
@@ -2225,11 +2225,14 @@ public class Level implements Metadatable, LiquidUpdateAccess {
                     boolean keepTicking;
                     try {
                         keepTicking = !entity.closed && entity.onUpdate(currentTick);
-                    } catch (Exception | StackOverflowError e){
-                        log.error("Error ticking entity {} (runtime id {}) in level {}", entity.getIdentifier(), id, this.getName(), e);
-                        // A player must keep ticking to drain its packets; any other entity waits for its next
-                        // scheduleUpdate() so a broken one does not log a stack trace every tick
-                        keepTicking = entity instanceof Player;
+                    } catch (Exception | StackOverflowError e) {
+                        if (entity instanceof Player player) {
+                            player.handleTickFailure(e);
+                            keepTicking = true;
+                        } else {
+                            log.error("Error ticking entity {} (runtime id {}) in level {}", entity.getIdentifier(), id, this.getName(), e);
+                            keepTicking = false;
+                        }
                     }
                     if (!keepTicking) {
                         this.updateEntities.remove(id);
@@ -2244,7 +2247,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
                         if (!blockEntity.closed && blockEntity.getLevel() == this && blockEntity.onUpdate()) {
                             return false;
                         }
-                    } catch (Exception | StackOverflowError e){
+                    } catch (Exception | StackOverflowError e) {
                         log.error("Error ticking block entity {} at {}, {}, {} in level {}", blockEntity.getSaveId(), blockEntity.getFloorX(), blockEntity.getFloorY(), blockEntity.getFloorZ(), this.getName(), e);
                     }
                 }
@@ -3102,7 +3105,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
                     block.setLevel(this);
                     try {
                         block.onUpdate(BLOCK_UPDATE_RANDOM);
-                    } catch (Exception | StackOverflowError e){
+                    } catch (Exception | StackOverflowError e) {
                         log.error("Error random ticking block {} at {}, {}, {} in level {}", block.getId(), block.getFloorX(), block.getFloorY(), block.getFloorZ(), this.getName(), e);
                     }
                 }

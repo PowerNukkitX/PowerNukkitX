@@ -74,7 +74,7 @@ public class BlockUpdateScheduler {
         if (!block.isTickingDisabled()) {
             try {
                 block.onUpdate(Level.BLOCK_UPDATE_SCHEDULED);
-            } catch (Exception | StackOverflowError e){
+            } catch (Exception | StackOverflowError e) {
                 log.error("Error in scheduled update of block {} at {}, {}, {} in level {}", block.getId(), update.x, update.y, update.z, level.getName(), e);
             }
         }
