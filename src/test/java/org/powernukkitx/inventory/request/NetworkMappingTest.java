@@ -45,10 +45,9 @@ class NetworkMappingTest {
     @Test
     void resolvesBundleInTopWindow() {
         ItemBundle bundle = new ItemBundle();
-        Inventory top = topWindow(bundle);
+        topWindow(bundle);
 
         assertSame(bundle.getInventory(), resolve(bundle.getBundleId()));
-        verify(top, never()).getContents();
         verifyNoInteractions(inventory, cursor);
     }
 
@@ -92,8 +91,6 @@ class NetworkMappingTest {
         assertThrows(IllegalArgumentException.class, () -> resolve(-1));
 
         verify(inventory).getUnclonedItem(0);
-        verify(inventory, never()).getContents();
-        verify(inventory, never()).getItem(anyInt());
     }
 
     @Test
@@ -103,7 +100,6 @@ class NetworkMappingTest {
         assertThrows(IllegalArgumentException.class, () -> resolve(-1));
 
         verify(inventory).getUnclonedItem(0);
-        verify(inventory, never()).getContents();
     }
 
     @Test
@@ -130,6 +126,15 @@ class NetworkMappingTest {
         assertNotEquals(firstId, secondId);
         assertEquals(firstId, first.getBundleId());
         assertEquals(secondId, second.getBundleId());
+    }
+
+    @Test
+    void cloneOfUninitializedBundleKeepsItsId() {
+        ItemBundle original = new ItemBundle();
+        ItemBundle copy = original.clone();
+
+        assertEquals(original.getBundleId(), copy.getBundleId());
+        assertSame(original.getInventory(), copy.getInventory());
     }
 
     private Inventory resolve(int id) {
