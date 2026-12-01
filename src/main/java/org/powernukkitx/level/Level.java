@@ -2255,7 +2255,6 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             if (prof) phase[6] = -phaseStart + (phaseStart = System.nanoTime());
 
             this.tickChunks();
-            this.tickBiomeSnowReconciliation();
             if (prof) phase[7] = -phaseStart + (phaseStart = System.nanoTime());
             if (!this.changedBlocks.isEmpty()) {
                 synchronized (changedBlocks) {
@@ -2761,27 +2760,6 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             }
 
             Server.broadcastPacket(target, packet);
-        }
-    }
-
-    private void tickBiomeSnowReconciliation() {
-        if (this.getDimension() != DIMENSION_OVERWORLD || !(requireProvider() instanceof LevelDBProvider levelDBProvider)) {
-            return;
-        }
-
-        synchronized (this.loaders) {
-            for (ChunkLoader loader : this.loaders.values()) {
-                int chunkX = (int) loader.getX() >> 4;
-                int chunkZ = (int) loader.getZ() >> 4;
-                levelDBProvider.tickBiomeSnowReconciliation(chunkX, chunkZ, this.chunkTickRadius);
-            }
-        }
-
-        TickingAreaManager areaManager = this.server.getTickingAreaManager();
-        if (areaManager == null) return;
-
-        for (TickingArea area : areaManager.getTickingAreas(this)) {
-            levelDBProvider.tickBiomeSnowReconciliation(area);
         }
     }
 
@@ -4944,6 +4922,27 @@ public class Level implements Metadatable, LiquidUpdateAccess {
         return entities;
     }
 
+    public void resyncBlocksFor(@NotNull Player player, @NotNull Block... blocks) {
+        if (blocks.length == 0) {
+            return;
+        }
+        Map<BlockVector3, Block> unique = new LinkedHashMap<>();
+        for (Block block : blocks) {
+            unique.putIfAbsent(block.asBlockVector3(), block);
+        }
+        Player[] players = {player};
+        Block[] layer0 = new Block[unique.size()];
+        Block[] layer1 = new Block[unique.size()];
+        int i = 0;
+        for (Block block : unique.values()) {
+            layer0[i] = getBlock(block);
+            layer1[i] = block.getLevelBlockAtLayer(1);
+            i++;
+        }
+        sendBlocks(players, layer0, UpdateBlockPacket.FLAG_ALL_PRIORITY);
+        sendBlocks(players, layer1, UpdateBlockPacket.FLAG_ALL_PRIORITY, 1);
+    }
+
     public Item useItemOn(Vector3 vector, Item item, BlockFace face, ItemUseInventoryTransaction data) {
         return this.useItemOn(vector, item, face, data, null);
     }
@@ -5007,6 +5006,10 @@ public class Level implements Metadatable, LiquidUpdateAccess {
                     if (item.isTool() && item.getDamage() >= item.getMaxDurability()) {
                         addSound(player, Sound.RANDOM_BREAK);
                         item = Item.AIR;
+                    }
+                    boolean placesBlock = item.canBePlaced() || item.getBlockPlacerTargetBlock() != null;
+                    if (placesBlock && block.canBeReplaced() && data.getClientInteractPrediction() == ItemUsePredictedResult.SUCCESS) {
+                        resyncBlocksFor(player, block);
                     }
                     return item;
                 }
@@ -5078,29 +5081,9 @@ public class Level implements Metadatable, LiquidUpdateAccess {
         }
 
         if (player != null) {
-            boolean canChangeBlock = block.isBlockChangeAllowed(player);
-            if ((!player.getAdventureSettings().get(AbilitiesIndex.BUILD) && !canChangeBlock) || !canChangeBlock)
-                return null;
-
             BlockPlaceEvent event = new BlockPlaceEvent(player, hand, block, target, item);
-            if (player.isAdventure()) {
-                Object tag = item.getNbtEntry("CanPlaceOn");
-                boolean canPlace = canChangeBlock;
-                if (tag instanceof List<?> listTag) {
-                    for (Object v : listTag) {
-                        if (!(v instanceof String stringTag)) {
-                            continue;
-                        }
-                        Item entry = Item.get(stringTag);
-                        if (!entry.isNull() && entry.getBlock().getId().equals(target.getId())) {
-                            canPlace = true;
-                            break;
-                        }
-                    }
-                }
-                if (!canPlace) {
-                    event.setCancelled();
-                }
+            if (!block.isBlockPlacementAllowed(player, item, target)) {
+                event.setCancelled();
             }
             if (!player.isOp() && isInSpawnRadius(target)) {
                 event.setCancelled();
