@@ -4905,21 +4905,21 @@ public class Level implements Metadatable, LiquidUpdateAccess {
         return entities;
     }
 
-    public void resyncBlocksFor(@NotNull Player player, @NotNull Block... positions) {
-        if (positions.length == 0) {
+    public void resyncBlocksFor(@NotNull Player player, @NotNull Block... blocks) {
+        if (blocks.length == 0) {
             return;
         }
         Map<BlockVector3, Block> unique = new LinkedHashMap<>();
-        for (Block position : positions) {
-            unique.putIfAbsent(position.asBlockVector3(), position);
+        for (Block block : blocks) {
+            unique.putIfAbsent(block.asBlockVector3(), block);
         }
         Player[] players = {player};
         Block[] layer0 = new Block[unique.size()];
         Block[] layer1 = new Block[unique.size()];
         int i = 0;
-        for (Block position : unique.values()) {
-            layer0[i] = getBlock(position);
-            layer1[i] = position.getLevelBlockAtLayer(1);
+        for (Block block : unique.values()) {
+            layer0[i] = getBlock(block);
+            layer1[i] = block.getLevelBlockAtLayer(1);
             i++;
         }
         sendBlocks(players, layer0, UpdateBlockPacket.FLAG_ALL_PRIORITY);
@@ -4991,7 +4991,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
                         item = Item.AIR;
                     }
                     boolean placesBlock = item.canBePlaced() || item.getBlockPlacerTargetBlock() != null;
-                    if (placesBlock && data.getClientInteractPrediction() == ItemUsePredictedResult.SUCCESS) {
+                    if (placesBlock && block.canBeReplaced() && data.getClientInteractPrediction() == ItemUsePredictedResult.SUCCESS) {
                         resyncBlocksFor(player, block);
                     }
                     return item;
