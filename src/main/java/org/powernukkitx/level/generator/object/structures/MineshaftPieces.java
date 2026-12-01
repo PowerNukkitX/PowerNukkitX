@@ -439,7 +439,7 @@ public class MineshaftPieces {
                                                 .add(new FloatTag(0))
                                                 .add(new FloatTag(0)))
                         );
-                        if (minecart == null){
+                        if (minecart == null || minecart.isClosed()) {
                             return;
                         }
                         new ChestPopulator().create(minecart.getInventory(), random);
