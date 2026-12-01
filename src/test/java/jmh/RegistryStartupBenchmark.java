@@ -14,110 +14,115 @@ import java.util.concurrent.TimeUnit;
  * <p>
  * Run with {@code ./gradlew jmh -Pbenchmark=RegistryStartupBenchmark}.
  */
-@BenchmarkMode(Mode.SingleShotTime)
-@OutputTimeUnit(TimeUnit.MILLISECONDS)
-@Warmup(iterations = 0)
-@Measurement(iterations = 1)
-@Fork(5)
 public class RegistryStartupBenchmark {
 
-    @State(Scope.Benchmark)
-    public static class Empty {
+    @BenchmarkMode(Mode.SingleShotTime)
+    @OutputTimeUnit(TimeUnit.MILLISECONDS)
+    @Warmup(iterations = 0)
+    @Measurement(iterations = 1)
+    @Fork(5)
+    public abstract static class ColdStart {
     }
 
     @State(Scope.Benchmark)
-    public static class BlockLoaded {
-        @Setup(Level.Trial)
-        public void setup() {
+    public static class NoPrerequisites extends ColdStart {
+        @Benchmark
+        public void block() {
             Registries.BLOCK.init();
         }
-    }
 
-    @State(Scope.Benchmark)
-    public static class ItemPrerequisites {
-        @Setup(Level.Trial)
-        public void setup() {
-            Registries.POTION.init();
-            Registries.EFFECT.init();
-        }
-    }
-
-    @State(Scope.Benchmark)
-    public static class CreativePrerequisites {
-        @Setup(Level.Trial)
-        public void setup() {
-            Registries.BLOCK.init();
-            Registries.BLOCKSTATE.init();
-            Registries.POTION.init();
-            Registries.EFFECT.init();
-            Registries.ITEM.init();
-            Registries.ENTITY.init();
+        @Benchmark
+        public void itemRuntimeId() {
             Registries.ITEM_RUNTIMEID.init();
         }
+
+        @Benchmark
+        public void biome() {
+            Registries.BIOME.init();
+        }
+
+        @Benchmark
+        public void entity() {
+            Registries.ENTITY.init();
+        }
+
+        @Benchmark
+        public void blockEntity() {
+            Registries.BLOCKENTITY.init();
+        }
+
+        @Benchmark
+        public void voxelShape() {
+            Registries.VOXEL_SHAPE.init();
+        }
     }
 
     @State(Scope.Benchmark)
-    public static class RecipePrerequisites extends CreativePrerequisites {
-        @Override
+    public static class AfterBlock extends ColdStart {
         @Setup(Level.Trial)
         public void setup() {
-            super.setup();
+            Registries.BLOCK.init();
+        }
+
+        @Benchmark
+        public void blockState() {
+            Registries.BLOCKSTATE.init();
+        }
+
+        @Benchmark
+        public void structure() {
+            Registries.STRUCTURE.init();
+        }
+    }
+
+    @State(Scope.Benchmark)
+    public static class AfterItemPrerequisites extends ColdStart {
+        @Setup(Level.Trial)
+        public void setup() {
+            Registries.POTION.init();
+            Registries.EFFECT.init();
+        }
+
+        @Benchmark
+        public void item() {
+            Registries.ITEM.init();
+        }
+    }
+
+    @State(Scope.Benchmark)
+    public static class AfterCreativePrerequisites extends ColdStart {
+        @Setup(Level.Trial)
+        public void setup() {
+            initCreativePrerequisites();
+        }
+
+        @Benchmark
+        public void creative() {
             Registries.CREATIVE.init();
         }
     }
 
-    @Benchmark
-    public void block(Empty s) {
+    @State(Scope.Benchmark)
+    public static class AfterRecipePrerequisites extends ColdStart {
+        @Setup(Level.Trial)
+        public void setup() {
+            initCreativePrerequisites();
+            Registries.CREATIVE.init();
+        }
+
+        @Benchmark
+        public void recipe() {
+            Registries.RECIPE.init();
+        }
+    }
+
+    private static void initCreativePrerequisites() {
         Registries.BLOCK.init();
-    }
-
-    @Benchmark
-    public void blockState(BlockLoaded s) {
         Registries.BLOCKSTATE.init();
-    }
-
-    @Benchmark
-    public void structure(BlockLoaded s) {
-        Registries.STRUCTURE.init();
-    }
-
-    @Benchmark
-    public void item(ItemPrerequisites s) {
+        Registries.POTION.init();
+        Registries.EFFECT.init();
         Registries.ITEM.init();
-    }
-
-    @Benchmark
-    public void itemRuntimeId(Empty s) {
-        Registries.ITEM_RUNTIMEID.init();
-    }
-
-    @Benchmark
-    public void biome(Empty s) {
-        Registries.BIOME.init();
-    }
-
-    @Benchmark
-    public void entity(Empty s) {
         Registries.ENTITY.init();
-    }
-
-    @Benchmark
-    public void blockEntity(Empty s) {
-        Registries.BLOCKENTITY.init();
-    }
-
-    @Benchmark
-    public void voxelShape(Empty s) {
-        Registries.VOXEL_SHAPE.init();
-    }
-
-    @Benchmark
-    public void creative(CreativePrerequisites s) {
-        Registries.CREATIVE.init();
-    }
-
-    @Benchmark
-    public void recipe(RecipePrerequisites s) {
-        Registries.RECIPE.init();
+        Registries.ITEM_RUNTIMEID.init();
     }
 }
