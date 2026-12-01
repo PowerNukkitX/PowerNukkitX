@@ -33,14 +33,9 @@ public class ClearCommand extends VanillaCommand {
     }
 
     /**
-     * Clears or counts matching items for each target, continuing when a target has no matches.
-     * Data and maxCount accept -1 as a wildcard and unlimited count, respectively.
+     * Data -1 matches any data and maxCount -1 clears all matches.
      *
-     * @param sender the command sender
-     * @param commandLabel the command label
-     * @param result the parsed targets and optional item, data and maxCount
-     * @param log the command output logger
-     * @return the number of targets with matching items, or 0 for invalid arguments or no matches
+     * @return the number of targets with matching items
      */
     @Override
     public int execute(CommandSender sender, String commandLabel, Map.Entry<String, ParamList> result, CommandLogger log) {
@@ -62,6 +57,10 @@ public class ClearCommand extends VanillaCommand {
                         }
                         if (data != -1) {
                             item = Item.get(item.getId(), data);
+                            if (item.isNull()) {
+                                log.addSyntaxErrors(2).output();
+                                return 0;
+                            }
                             checkData = true;
                         }
                         if (list.hasResult(3)) {
@@ -92,16 +91,14 @@ public class ClearCommand extends VanillaCommand {
 
                     for (Map.Entry<Integer, Item> entry : inventory.getContents().entrySet()) {
                         Item slot = entry.getValue();
-                        if (!slot.isNull()) {
+                        if (!slot.isNull() && inventory.clear(entry.getKey())) {
                             count += slot.getCount();
-                            inventory.clear(entry.getKey());
                         }
                     }
 
                     Item slot = offhand.getItem(0);
-                    if (!slot.isNull()) {
+                    if (!slot.isNull() && offhand.clear(0)) {
                         count += slot.getCount();
-                        offhand.clear(0);
                     }
 
                     if (count == 0) {
@@ -138,16 +135,14 @@ public class ClearCommand extends VanillaCommand {
                     for (Map.Entry<Integer, Item> entry : inventory.getContents().entrySet()) {
                         Item slot = entry.getValue();
 
-                        if (item.equals(slot, checkData, false)) {
+                        if (item.equals(slot, checkData, false) && inventory.clear(entry.getKey())) {
                             count += slot.getCount();
-                            inventory.clear(entry.getKey());
                         }
                     }
 
                     Item slot = offhand.getItem(0);
-                    if (item.equals(slot, checkData, false)) {
+                    if (item.equals(slot, checkData, false) && offhand.clear(0)) {
                         count += slot.getCount();
-                        offhand.clear(0);
                     }
 
                     if (count == 0) {
