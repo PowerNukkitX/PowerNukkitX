@@ -58,7 +58,7 @@ public class ItemDataDriven extends Item implements CustomItem {
      * @param duration         how long the record plays, in seconds
      * @param comparatorSignal the signal a comparator reads from a jukebox holding the record, 1 to 13
      */
-    public record Record(@NotNull String soundEvent, float duration, int comparatorSignal) {
+    public record MusicRecord(@NotNull String soundEvent, float duration, int comparatorSignal) {
     }
 
     /**
@@ -148,7 +148,7 @@ public class ItemDataDriven extends Item implements CustomItem {
      * @param piercingWeapon       the reach of its piercing attack, or null when it is not a piercing weapon
      * @param kineticWeapon        what it does every tick while used, or null when it is not a kinetic weapon
      */
-    public record ServerComponents(@Nullable Record record, @NotNull Set<String> absorbableCauses,
+    public record ServerComponents(@Nullable MusicRecord record, @NotNull Set<String> absorbableCauses,
                                    @NotNull List<DurabilityThreshold> durabilityThresholds,
                                    @Nullable Storage storage, int storageWeight,
                                    @Nullable PiercingWeapon piercingWeapon, @Nullable KineticWeapon kineticWeapon) {
@@ -171,7 +171,7 @@ public class ItemDataDriven extends Item implements CustomItem {
     /**
      * @return the record the item is, or null when it does not play in a jukebox
      */
-    public @Nullable Record getRecord() {
+    public @Nullable MusicRecord getRecord() {
         return serverComponents.record();
     }
 

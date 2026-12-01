@@ -160,6 +160,7 @@ public class BundleInventory extends BaseInventory {
     /**
      * @return the item the stored items are inside
      */
+    @Override
     public StorageItem getHolder() {
         return (StorageItem) holder;
     }

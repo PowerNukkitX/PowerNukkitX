@@ -143,13 +143,13 @@ public final class BehaviorItemParser {
         if (components == null) {
             return ItemDataDriven.ServerComponents.NONE;
         }
-        ItemDataDriven.Record record = null;
+        ItemDataDriven.MusicRecord record = null;
         JsonElement recordElement = components.get("minecraft:record");
         if (recordElement != null && recordElement.isJsonObject()) {
             JsonObject json = recordElement.getAsJsonObject();
             String sound = optString(json, "sound_event");
             if (!sound.isEmpty()) {
-                record = new ItemDataDriven.Record(sound, asFloat(json.get("duration"), 0f),
+                record = new ItemDataDriven.MusicRecord(sound, asFloat(json.get("duration"), 0f),
                         Math.clamp(asInt(json.get("comparator_signal"), 1), 1, 13));
             }
         }

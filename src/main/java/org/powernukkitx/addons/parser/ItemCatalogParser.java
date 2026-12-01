@@ -71,8 +71,8 @@ public final class ItemCatalogParser {
         if (items == null || !items.isJsonArray() || (identifier != null && name.isEmpty())) {
             return 0;
         }
-        String groupName = name.isEmpty() ? null : CreativeGroupNames.normalize(name);
-        if (groupName != null && Registries.CREATIVE.getGroupIndexByName(groupName) < 0) {
+        String groupName = identifier == null ? null : CreativeGroupNames.normalize(name);
+        if (identifier != null && Registries.CREATIVE.getGroupIndexByName(groupName) < 0) {
             String icon = stringOf(identifier.get("icon"));
             CreativeCustomGroups.define(category, groupName, icon.isEmpty() ? "minecraft:stone" : icon);
         }
