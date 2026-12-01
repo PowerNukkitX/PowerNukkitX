@@ -25,6 +25,7 @@ import org.powernukkitx.event.entity.EntityDamageByEntityEvent;
 import org.powernukkitx.item.Item;
 import org.powernukkitx.level.Sound;
 import org.powernukkitx.level.format.IChunk;
+import org.powernukkitx.level.village.VillageManager;
 import org.powernukkitx.math.Vector3f;
 import org.powernukkitx.nbt.tag.CompoundTag;
 
@@ -48,7 +49,7 @@ public class EntityRavager extends EntityMob implements EntityWalkable {
     @Override
     public IBehaviorGroup requireBehaviorGroup() {
         return EntityAI.of(this)
-                .behavior(new RaiderCelebrationExecutor(Sound.MOB_RAVAGER_CELEBRATE, 30 * 20, 20, 50, 40, 100))
+                .behavior(new RaiderCelebrationExecutor(Sound.MOB_RAVAGER_CELEBRATE, VillageManager.CELEBRATION_DURATION, 20, 50, 40, 100))
                         .when(entity -> getMemoryStorage().get(CoreMemoryTypes.CELEBRATING))
                 .behavior(new MeleeAttackExecutor(CoreMemoryTypes.ATTACK_TARGET, 0.2f, 40, true, 30))
                         .when(new EntityCheckEvaluator(CoreMemoryTypes.ATTACK_TARGET))

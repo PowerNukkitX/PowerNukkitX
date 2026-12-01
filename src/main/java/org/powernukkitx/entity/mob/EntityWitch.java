@@ -30,6 +30,7 @@ import org.powernukkitx.item.Item;
 import org.powernukkitx.item.enchantment.Enchantment;
 import org.powernukkitx.level.Sound;
 import org.powernukkitx.level.format.IChunk;
+import org.powernukkitx.level.village.VillageManager;
 import org.powernukkitx.nbt.tag.CompoundTag;
 import org.powernukkitx.utils.Utils;
 
@@ -66,7 +67,7 @@ public class EntityWitch extends EntityMob implements EntityWalkable {
                 .coreBehavior(new FlatRandomRoamExecutor(0.3f, 12, 100, false, -1, true, 10))
                         .when(new MemoryCheckEmptyEvaluator(CoreMemoryTypes.RAID_HEAL_TARGET))
 
-                .behavior(new RaiderCelebrationExecutor(Sound.MOB_WITCH_CELEBRATE, 30 * 20, 20, 50, 40, 100))
+                .behavior(new RaiderCelebrationExecutor(Sound.MOB_WITCH_CELEBRATE, VillageManager.CELEBRATION_DURATION, 20, 50, 40, 100))
                         .when(entity -> getMemoryStorage().get(CoreMemoryTypes.CELEBRATING))
                 .behavior(new UsePotionExecutor(0.3f, 30, 20))
                         .when(all(

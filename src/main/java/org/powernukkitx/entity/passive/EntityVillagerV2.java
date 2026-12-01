@@ -9,6 +9,8 @@ import org.powernukkitx.block.BlockID;
 import org.powernukkitx.blockentity.BlockEntityBed;
 import org.powernukkitx.entity.Entity;
 import org.powernukkitx.entity.EntityIntelligent;
+import org.powernukkitx.entity.effect.Effect;
+import org.powernukkitx.entity.effect.EffectType;
 import org.powernukkitx.entity.ai.EntityAI;
 import org.powernukkitx.entity.ai.behaviorgroup.IBehaviorGroup;
 import org.powernukkitx.entity.ai.controller.FluctuateController;
@@ -49,16 +51,17 @@ import org.powernukkitx.event.entity.EntityDamageByEntityEvent;
 import org.powernukkitx.event.entity.EntityDamageEvent;
 import org.powernukkitx.event.entity.EntityTransformEvent;
 import org.powernukkitx.inventory.EntityEquipmentInventory;
-import org.powernukkitx.inventory.request.CraftRecipeActionProcessor;
 import org.powernukkitx.inventory.InventoryHolder;
 import org.powernukkitx.inventory.InventorySlice;
 import org.powernukkitx.inventory.TradeInventory;
 import org.powernukkitx.item.Item;
+import org.powernukkitx.item.ItemID;
 import org.powernukkitx.level.Level;
 import org.powernukkitx.level.ParticleEffect;
 import org.powernukkitx.level.Sound;
 import org.powernukkitx.level.format.IChunk;
 import org.powernukkitx.level.village.VillageDwellers;
+import org.powernukkitx.level.village.VillageManager;
 import org.powernukkitx.math.BlockVector3;
 import org.powernukkitx.math.Vector3;
 import org.powernukkitx.nbt.tag.CompoundTag;
@@ -188,7 +191,7 @@ public class EntityVillagerV2 extends EntityIntelligent implements InventoryHold
                         .period(1200)
                 .coreBehavior(new PlaySoundExecutor(Sound.MOB_VILLAGER_IDLE, isBaby() ? 1.3f : 0.8f, isBaby() ? 1.7f : 1.2f, 1, 1))
                         .when(new RandomSoundEvaluator())
-                .behavior(new CelebrateSurviveExecutor(30 * 20, 40, 100))
+                .behavior(new CelebrateSurviveExecutor(VillageManager.CELEBRATION_DURATION, 40, 100))
                         .when(entity -> getMemoryStorage().get(CoreMemoryTypes.CELEBRATING))
                 .behavior(new MoveToTargetExecutor(CoreMemoryTypes.OCCUPIED_BED, 0.24f, true))
                         .when(all(
@@ -940,7 +943,7 @@ public class EntityVillagerV2 extends EntityIntelligent implements InventoryHold
                 if (tag.contains("priceMultiplierA")) multiplier = tag.getFloat("priceMultiplierA");
                 int base = buyA.getByte("Count");
                 int reduction = (int) (reputation * multiplier)
-                        + CraftRecipeActionProcessor.heroDiscount(player, buyA);
+                        + heroDiscount(player, buyA);
                 buyA.putByte("Count", Math.max(base - reduction, 1));
                 tag.putCompound("buyA", buyA);
             }
@@ -976,6 +979,23 @@ public class EntityVillagerV2 extends EntityIntelligent implements InventoryHold
         this.maxTradeTier = maxTradeTier;
         this.setDataProperty(ActorDataTypes.MAX_TRADE_TIER, 5);
         this.nbt.putInt("maxTradeTier", this.tradeTier);
+    }
+
+    /**
+     * @param player the player trading
+     * @param buy    the first item of the trade, the one the player hands over
+     * @return the emeralds the hero of the village effect takes off that item, zero when the player is not a hero
+     */
+    public static int heroDiscount(Player player, CompoundTag buy) {
+        if (!ItemID.EMERALD.equals(buy.getString("Name"))) {
+            return 0;
+        }
+        Effect hero = player.getEffect(EffectType.VILLAGE_HERO);
+        int price = buy.getByte("Count");
+        if (hero == null || price <= 0) {
+            return 0;
+        }
+        return Math.max(1, (int) Math.floor(price * (0.0625 * (hero.getLevel() - 1) + 0.3)));
     }
 
     /** Permanently removes this villager from its village's population before removing its actor. */

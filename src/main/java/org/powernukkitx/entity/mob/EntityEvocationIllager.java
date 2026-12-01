@@ -37,6 +37,7 @@ import org.powernukkitx.item.enchantment.Enchantment;
 import org.powernukkitx.level.GameRule;
 import org.powernukkitx.level.Sound;
 import org.powernukkitx.level.format.IChunk;
+import org.powernukkitx.level.village.VillageManager;
 import org.powernukkitx.nbt.tag.CompoundTag;
 import org.powernukkitx.utils.DyeColor;
 import org.powernukkitx.utils.Utils;
@@ -65,7 +66,7 @@ public class EntityEvocationIllager extends EntityIllager implements EntityWalka
     @Override
     protected IBehaviorGroup requireBehaviorGroup() {
         return EntityAI.of(this)
-                .behavior(new RaiderCelebrationExecutor(Sound.MOB_EVOCATION_ILLAGER_CELEBRATE, 30 * 20, 20, 50, 40, 100))
+                .behavior(new RaiderCelebrationExecutor(Sound.MOB_EVOCATION_ILLAGER_CELEBRATE, VillageManager.CELEBRATION_DURATION, 20, 50, 40, 100))
                         .when(entity -> getMemoryStorage().get(CoreMemoryTypes.CELEBRATING))
                 .behavior(new PlaySoundExecutor(Sound.MOB_EVOCATION_ILLAGER_AMBIENT))
                         .when(new RandomSoundEvaluator())

@@ -6264,9 +6264,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     }
 
     /**
-     * Get all DummyBossBar objects
-     *
-     * Synchronize on the returned map when iterating its entries or views.
+     * Get all DummyBossBar objects. Synchronize on the returned map when iterating it.
      *
      * @return DummyBossBars Map
      */

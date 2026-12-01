@@ -27,6 +27,7 @@ import org.powernukkitx.item.ItemBanner;
 import org.powernukkitx.item.enchantment.Enchantment;
 import org.powernukkitx.level.Sound;
 import org.powernukkitx.level.format.IChunk;
+import org.powernukkitx.level.village.VillageManager;
 import org.powernukkitx.nbt.tag.CompoundTag;
 import org.powernukkitx.utils.Utils;
 import org.cloudburstmc.protocol.bedrock.data.actor.ActorDataTypes;
@@ -55,7 +56,7 @@ public class EntityPillager extends EntityIllager {
     @Override
     public IBehaviorGroup requireBehaviorGroup() {
         return EntityAI.of(this)
-                .behavior(new RaiderCelebrationExecutor(Sound.MOB_PILLAGER_CELEBRATE, 30 * 20, 20, 50, 40, 100))
+                .behavior(new RaiderCelebrationExecutor(Sound.MOB_PILLAGER_CELEBRATE, VillageManager.CELEBRATION_DURATION, 20, 50, 40, 100))
                         .when(entity -> getMemoryStorage().get(CoreMemoryTypes.CELEBRATING))
                 .behavior(new PlaySoundExecutor(Sound.MOB_PILLAGER_IDLE, 0.8f, 1.2f, 0.8f, 0.8f))
                         .when(new RandomSoundEvaluator())
