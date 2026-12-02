@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -39,7 +40,7 @@ public final class MolangExpression {
     private static final Map<String, MolangExpression> CACHE = new ConcurrentHashMap<>();
 
     /** An expression that always evaluates to {@code 0}. */
-    public static final MolangExpression ZERO = new MolangExpression("0", context -> 0.0d);
+    public static final MolangExpression ZERO = new MolangExpression("0", context -> 0.0d, Set.of());
 
     /** One evaluable node of a compiled expression. */
     @FunctionalInterface
@@ -49,10 +50,12 @@ public final class MolangExpression {
 
     private final String source;
     private final Node root;
+    private final Set<String> queries;
 
-    private MolangExpression(String source, Node root) {
+    private MolangExpression(String source, Node root, Set<String> queries) {
         this.source = source;
         this.root = root;
+        this.queries = Set.copyOf(queries);
     }
 
     /**
@@ -95,7 +98,9 @@ public final class MolangExpression {
      * @throws MolangParseException when the expression is malformed
      */
     public static @NotNull MolangExpression parse(@NotNull String source) {
-        return new MolangExpression(source, new MolangParser(source).parse());
+        MolangParser parser = new MolangParser(source);
+        Node root = parser.parse();
+        return new MolangExpression(source, root, parser.queries());
     }
 
     /**
@@ -132,6 +137,14 @@ public final class MolangExpression {
      */
     public @NotNull String getSource() {
         return source;
+    }
+
+    /**
+     * @return the names of every query the expression uses, without the {@code query.} prefix; empty for an
+     * expression that did not compile
+     */
+    public @NotNull Set<String> getQueries() {
+        return queries;
     }
 
     /**

@@ -33,7 +33,7 @@ class MolangExpressionTest {
 
         @Override
         public @Nullable Object query(@NotNull String name, @NotNull Object[] arguments) {
-            if (("block_state".equals(name) || "block_property".equals(name)) && arguments.length == 1) {
+            if ("block_state".equals(name) && arguments.length == 1) {
                 return states.get(String.valueOf(arguments[0]));
             }
             return null;

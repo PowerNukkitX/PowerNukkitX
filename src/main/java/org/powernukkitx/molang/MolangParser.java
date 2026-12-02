@@ -1,8 +1,10 @@
 package org.powernukkitx.molang;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Recursive descent parser turning Molang source into a tree of {@link MolangExpression.Node}
@@ -16,6 +18,7 @@ import java.util.Locale;
 final class MolangParser {
 
     private final String source;
+    private final Set<String> queries = new LinkedHashSet<>();
     private int position;
 
     MolangParser(String source) {
@@ -32,6 +35,13 @@ final class MolangParser {
             throw error("Unexpected trailing input");
         }
         return node;
+    }
+
+    /**
+     * @return the names of the queries parsed so far, without the {@code query.} prefix
+     */
+    Set<String> queries() {
+        return queries;
     }
 
     private MolangExpression.Node parseStatements() {
@@ -350,6 +360,7 @@ final class MolangParser {
     }
 
     private MolangExpression.Node queryNode(String member, List<MolangExpression.Node> arguments) {
+        queries.add(member);
         if (arguments.isEmpty()) {
             return context -> context.query(member, EMPTY_ARGUMENTS);
         }

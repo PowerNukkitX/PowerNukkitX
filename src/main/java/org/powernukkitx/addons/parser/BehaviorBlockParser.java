@@ -39,6 +39,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -162,6 +163,7 @@ public final class BehaviorBlockParser {
                 return null;
             }
             List<Permutation> translated = translatePermutations(packName, permutations);
+            warnUnresolvedQueries(packName, fileName, translated);
             CustomBlockDefinition definition = buildDefinition(packName, identifier, properties, description,
                     components, translated, baseTags);
             BlockDataDriven.Spec spec = BlockDataDriven.Spec.of(properties, definition, baseTags, collectTagRules(permutations),
@@ -1004,6 +1006,22 @@ public final class BehaviorBlockParser {
             translated.add(new Permutation(optString(permutation, "condition"), clientComponents, serverValues, producer));
         }
         return translated;
+    }
+
+    /**
+     * Warns once per query when a permutation condition uses anything but {@code query.block_state}, which is
+     * the only query block permutations resolve.
+     */
+    private static void warnUnresolvedQueries(String packName, String fileName, List<Permutation> permutations) {
+        Set<String> reported = new HashSet<>();
+        for (Permutation permutation : permutations) {
+            for (String query : MolangExpression.compile(permutation.condition()).getQueries()) {
+                if (!query.equals("block_state") && reported.add(query)) {
+                    log.warn("Behavior pack '{}': {} | {} | Failed to resolve query query.{}. Either the query does not "
+                            + "exist or it is not supported in this context", packName, fileName, permutation.condition(), query);
+                }
+            }
+        }
     }
 
     /**

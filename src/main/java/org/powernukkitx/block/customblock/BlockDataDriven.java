@@ -473,7 +473,7 @@ public class BlockDataDriven extends Block implements CustomBlock, BlockFlowerPo
 
         @Override
         public @Nullable Object query(@NotNull String name, @NotNull Object[] arguments) {
-            if (arguments.length != 1 || !("block_state".equals(name) || "block_property".equals(name))) {
+            if (arguments.length != 1 || !"block_state".equals(name)) {
                 return null;
             }
             String stateName = String.valueOf(arguments[0]);
