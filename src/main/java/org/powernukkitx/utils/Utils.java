@@ -49,7 +49,7 @@ public class Utils {
     /**
      * @deprecated not thread-safe, but shared by every thread. Use {@link ThreadLocalRandom#current()}.
      */
-    @Deprecated(forRemoval = true)
+    @Deprecated(since = "3.1.0", forRemoval = true)
     public static final SplittableRandom random = new SplittableRandom();
 
 
