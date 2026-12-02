@@ -211,6 +211,9 @@ public class CraftRecipeActionProcessor implements ItemStackRequestActionProcess
             boolean cb = tradeRecipe.contains("buyB");
 
             int reductionA = (int) (reputation * (tradeRecipe.containsFloat("priceMultiplierA") ? tradeRecipe.getFloat("priceMultiplierA") : 0));
+            if (ca) {
+                reductionA += EntityVillagerV2.heroDiscount(player, tradeRecipe.getCompound("buyA"));
+            }
             int reductionB = (int) (reputation * (tradeRecipe.containsFloat("priceMultiplierB") ? tradeRecipe.getFloat("priceMultiplierB") : 0));
 
             if (ca && cb) {

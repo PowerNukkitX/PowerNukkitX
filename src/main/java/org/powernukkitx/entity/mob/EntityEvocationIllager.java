@@ -11,17 +11,20 @@ import org.powernukkitx.entity.ai.controller.WalkController;
 import org.powernukkitx.entity.ai.evaluator.DistanceEvaluator;
 import org.powernukkitx.entity.ai.evaluator.EntityCheckEvaluator;
 import org.powernukkitx.entity.ai.evaluator.MemoryCheckEmptyEvaluator;
+import org.powernukkitx.entity.ai.evaluator.MemoryCheckNotEmptyEvaluator;
 import org.powernukkitx.entity.ai.evaluator.PassByTimeEvaluator;
 import org.powernukkitx.entity.ai.evaluator.RandomSoundEvaluator;
 import org.powernukkitx.entity.ai.executor.DoNothingExecutor;
 import org.powernukkitx.entity.ai.executor.FlatRandomRoamExecutor;
 import org.powernukkitx.entity.ai.executor.FleeFromTargetExecutor;
 import org.powernukkitx.entity.ai.executor.LookAtTargetExecutor;
+import org.powernukkitx.entity.ai.executor.MoveToTargetExecutor;
 import org.powernukkitx.entity.ai.executor.PlaySoundExecutor;
 import org.powernukkitx.entity.ai.executor.evocation.ColorConversionExecutor;
 import org.powernukkitx.entity.ai.executor.evocation.FangCircleExecutor;
 import org.powernukkitx.entity.ai.executor.evocation.FangLineExecutor;
 import org.powernukkitx.entity.ai.executor.evocation.VexSummonExecutor;
+import org.powernukkitx.entity.ai.executor.RaiderCelebrationExecutor;
 import org.powernukkitx.entity.ai.memory.CoreMemoryTypes;
 import org.powernukkitx.entity.ai.route.finder.impl.SimpleFlatAStarRouteFinder;
 import org.powernukkitx.entity.ai.route.posevaluator.WalkingPosEvaluator;
@@ -34,6 +37,7 @@ import org.powernukkitx.item.enchantment.Enchantment;
 import org.powernukkitx.level.GameRule;
 import org.powernukkitx.level.Sound;
 import org.powernukkitx.level.format.IChunk;
+import org.powernukkitx.level.village.VillageManager;
 import org.powernukkitx.nbt.tag.CompoundTag;
 import org.powernukkitx.utils.DyeColor;
 import org.powernukkitx.utils.Utils;
@@ -62,6 +66,8 @@ public class EntityEvocationIllager extends EntityIllager implements EntityWalka
     @Override
     protected IBehaviorGroup requireBehaviorGroup() {
         return EntityAI.of(this)
+                .behavior(new RaiderCelebrationExecutor(Sound.MOB_EVOCATION_ILLAGER_CELEBRATE, VillageManager.CELEBRATION_DURATION, 20, 50, 40, 100))
+                        .when(entity -> getMemoryStorage().get(CoreMemoryTypes.CELEBRATING))
                 .behavior(new PlaySoundExecutor(Sound.MOB_EVOCATION_ILLAGER_AMBIENT))
                         .when(new RandomSoundEvaluator())
                 .behavior(new FleeFromTargetExecutor(CoreMemoryTypes.NEAREST_SHARED_ENTITY, 0.5f, true, 9))
@@ -152,6 +158,9 @@ public class EntityEvocationIllager extends EntityIllager implements EntityWalka
                         ))
                 .behavior(new DoNothingExecutor())
                         .when(entity -> entity.getDataFlag(ActorFlags.CASTING))
+                .behavior(new MoveToTargetExecutor(CoreMemoryTypes.RAID_TARGET, 0.3f, true))
+                        .when(all(new MemoryCheckNotEmptyEvaluator(CoreMemoryTypes.RAID_TARGET),
+                                new MemoryCheckEmptyEvaluator(CoreMemoryTypes.ATTACK_TARGET)))
                 .behavior(new FlatRandomRoamExecutor(0.3f, 12, 100, false, -1, true, 10))
                 .sensors(
                         new NearestTargetEntitySensor<>(0, 16, 20,
