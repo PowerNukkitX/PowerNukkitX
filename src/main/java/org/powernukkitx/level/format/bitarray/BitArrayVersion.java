@@ -25,12 +25,25 @@ public enum BitArrayVersion {
     public final byte entriesPerWord;
     public final int maxEntryValue;
     public final BitArrayVersion next;
+    /**
+     * {@code floor(2^32 / entriesPerWord) + 1}: {@code (index * this) >> 32} equals {@code index / entriesPerWord}
+     * for every index below {@code 2^32 / entriesPerWord}, and stays negative for negative indices.
+     */
+    final long entriesPerWordReciprocal;
 
     BitArrayVersion(int bits, int entriesPerWord, BitArrayVersion next) {
         this.bits = (byte) bits;
         this.entriesPerWord = (byte) entriesPerWord;
         this.maxEntryValue = (1 << this.bits) - 1;
         this.next = next;
+        this.entriesPerWordReciprocal = entriesPerWord == 0 ? 0 : (1L << 32) / entriesPerWord + 1;
+    }
+
+    /**
+     * Returns {@code index / entriesPerWord} without a hardware division.
+     */
+    int wordIndex(int index) {
+        return (int) (index * this.entriesPerWordReciprocal >> 32);
     }
 
     public static BitArrayVersion get(int version, boolean read) {

@@ -36,10 +36,17 @@ COPY --from=build --chown=minecraft:minecraft /src/build/powernukkitx.jar /app/p
 # Ports
 EXPOSE 19132/udp
 
-RUN mkdir /data /home/minecraft && chown minecraft:minecraft /app /data /home/minecraft
+RUN mkdir /data /home/minecraft /tmp/aot-train && chown minecraft:minecraft /app /data /home/minecraft /tmp/aot-train
 
 # User and group to run as
 USER minecraft:minecraft
+
+# JVM flags shared by the AOT training run and the server; the AOT cache is only used when they match
+ENV JDK_JAVA_OPTIONS="-Dfile.encoding=UTF-8 -Djansi.passthrough=true -Dterminal.ansi=true -XX:+UseG1GC -XX:MaxGCPauseMillis=50 -XX:MaxRAMPercentage=75 -XX:+UseCompactObjectHeaders -XX:+UseStringDeduplication --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow"
+
+WORKDIR /tmp/aot-train
+RUN java -XX:AOTCacheOutput=/app/powernukkitx.aot -cp /app/powernukkitx.jar org.powernukkitx.PowerNukkitX --aot-train \
+    && rm -rf /tmp/aot-train
 
 # Volumes:
 # /data stores server configuration, worlds, plugins, and logs.
@@ -51,4 +58,4 @@ WORKDIR /data
 
 # Run app
 ENTRYPOINT ["java"]
-CMD [ "-Dfile.encoding=UTF-8", "-Djansi.passthrough=true", "-Dterminal.ansi=true", "-XX:+UseZGC", "-XX:+UseStringDeduplication", "--add-opens","java.base/java.lang=ALL-UNNAMED", "--add-opens","java.base/java.io=ALL-UNNAMED", "--add-opens","java.base/java.net=ALL-UNNAMED", "--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow", "-cp","/app/powernukkitx.jar:./libs/*", "org.powernukkitx.PowerNukkitX", "--skip-setup", "--accept-license", "--language", "eng" ]
+CMD [ "-XX:AOTCache=/app/powernukkitx.aot", "-cp","/app/powernukkitx.jar:./libs/*", "org.powernukkitx.PowerNukkitX", "--skip-setup", "--accept-license", "--language", "eng" ]

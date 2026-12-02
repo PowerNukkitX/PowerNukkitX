@@ -111,6 +111,8 @@ import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayFIFOQueue;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntIterator;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.longs.*;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
@@ -2730,40 +2732,48 @@ public class Level implements Metadatable, LiquidUpdateAccess {
         }
     }
 
-    private void sendChangedBlocks(long chunkIndex, Player[] target, Int2ObjectOpenHashMap<Object> blocks) {
+    void sendChangedBlocks(long chunkIndex, Player[] target, Int2ObjectOpenHashMap<Object> blocks) {
         if (target.length == 0 || blocks.isEmpty()) return;
 
-        Map<Integer, List<Integer>> changesBySubChunk = new HashMap<>();
+        Int2ObjectOpenHashMap<IntArrayList> changesBySubChunk = new Int2ObjectOpenHashMap<>();
 
-        for (int blockHash : blocks.keySet()) {
-            Vector3 position = getBlockXYZ(chunkIndex, blockHash, this);
-            int subChunkY = position.getFloorY() >> 4;
-            changesBySubChunk.computeIfAbsent(subChunkY, ignored -> new ArrayList<>()).add(blockHash);
+        for (IntIterator iterator = blocks.keySet().iterator(); iterator.hasNext(); ) {
+            int blockHash = iterator.nextInt();
+            int subChunkY = ensureY((short) blockHash - 64) >> 4;
+            IntArrayList changes = changesBySubChunk.get(subChunkY);
+            if (changes == null) {
+                changes = new IntArrayList();
+                changesBySubChunk.put(subChunkY, changes);
+            }
+            changes.add(blockHash);
         }
 
         int chunkX = getHashX(chunkIndex);
         int chunkZ = getHashZ(chunkIndex);
 
-        for (Map.Entry<Integer, List<Integer>> subChunkEntry : changesBySubChunk.entrySet()) {
+        for (Int2ObjectMap.Entry<IntArrayList> subChunkEntry : changesBySubChunk.int2ObjectEntrySet()) {
             final UpdateSubChunkBlocksPacket packet = new UpdateSubChunkBlocksPacket();
-            packet.setSubChunkBlockPosition(Vector3i.from(chunkX << 4, subChunkEntry.getKey() << 4, chunkZ << 4));
+            packet.setSubChunkBlockPosition(Vector3i.from(chunkX << 4, subChunkEntry.getIntKey() << 4, chunkZ << 4));
 
-            Vector3 singlePosition = null;
-            int singleLayer = 0;
+            int singleBlockHash = 0;
             int validChanges = 0;
 
-            for (int blockHash : subChunkEntry.getValue()) {
+            IntArrayList changes = subChunkEntry.getValue();
+            for (int i = 0, size = changes.size(); i < size; i++) {
+                int blockHash = changes.getInt(i);
                 int layer = (blockHash >>> 24) & 0x7f;
-                Vector3 position = getBlockXYZ(chunkIndex, blockHash, this);
-                int runtimeId = getBlockRuntimeId(position.getFloorX(), position.getFloorY(), position.getFloorZ(), layer);
+                int xz = (byte) (blockHash >>> 16);
+                int x = (xz & 0xF) + (chunkX << 4);
+                int y = ensureY((short) blockHash - 64);
+                int z = ((xz >> 4) & 0xF) + (chunkZ << 4);
+                int runtimeId = getBlockRuntimeId(x, y, z, layer);
                 if (runtimeId == Integer.MIN_VALUE) continue;
 
                 validChanges++;
-                singlePosition = position;
-                singleLayer = layer;
+                singleBlockHash = blockHash;
 
                 BlockChangeEntry blockChange = new BlockChangeEntry(
-                                                        Vector3i.from(position.getFloorX(), position.getFloorY(), position.getFloorZ()),
+                                                        Vector3i.from(x, y, z),
                                                         new RuntimeBlockDefinition(runtimeId), 3, -1, ActorBlockSyncMessageId.NONE);
 
                 if (layer == 1) {
@@ -2776,7 +2786,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             if (validChanges == 0) continue;
 
             if (validChanges == 1) {
-                this.sendBlocks(target, new Vector3[]{singlePosition}, UpdateBlockPacket.FLAG_ALL, singleLayer);
+                this.sendBlocks(target, new Vector3[]{getBlockXYZ(chunkIndex, singleBlockHash, this)}, UpdateBlockPacket.FLAG_ALL, (singleBlockHash >>> 24) & 0x7f);
                 continue;
             }
 
@@ -3658,10 +3668,10 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             }
         }
 
-        if (entities || solidEntities) {
-            var grownBB = bb.grow(0.25f, 0.25f, 0.25f);
-            collides.addAll(this.streamCollidingEntities(grownBB, entity)
-                    .filter(ent -> solidEntities && !ent.canPassThrough()).map(ent -> ent.boundingBox.clone()).toList());
+        if (solidEntities) {
+            for (Entity ent : this.fastCollidingEntities(bb.grow(0.25f, 0.25f, 0.25f), entity)) {
+                if (!ent.canPassThrough()) collides.add(ent.boundingBox.clone());
+            }
         }
 
         return collides;
@@ -4604,7 +4614,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             Vector3 stackMotion = motion == null ? randomDropMotion(dropAround) : motion;
             EntityItem itemEntity = (EntityItem) Entity.createEntity(Entity.ITEM,
                     this.getChunk((int) source.getX() >> 4, (int) source.getZ() >> 4, true),
-                    Entity.getDefaultNBT(source, stackMotion, new Random().nextFloat() * 360, 0)
+                    Entity.getDefaultNBT(source, stackMotion, ThreadLocalRandom.current().nextFloat() * 360, 0)
                             .putShort("Health", (short) 5)
                             .putShort("Age", 0)
                             .putCompound("Item", ItemHelper.write(stack))

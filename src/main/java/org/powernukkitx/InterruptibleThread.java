@@ -7,7 +7,6 @@ package org.powernukkitx;
  *
  * @author MagicDroidX(code) @ Nukkit Project
  * @author Fenxie Dama (javadoc) @ Nukkit Project
- * @see org.powernukkitx.scheduler.AsyncWorker
  * @since Nukkit 1.0 | Nukkit API 1.0.0
  */
 public interface InterruptibleThread {

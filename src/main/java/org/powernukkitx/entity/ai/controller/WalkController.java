@@ -7,9 +7,9 @@ import org.powernukkitx.block.BlockLiquid;
 import org.powernukkitx.entity.EntityIntelligent;
 import org.powernukkitx.entity.EntityPhysical;
 import org.powernukkitx.math.Vector3;
+import org.powernukkitx.math.AxisAlignedBB;
 import org.cloudburstmc.protocol.bedrock.data.actor.ActorFlags;
 
-import java.util.Arrays;
 
 /**
  * Handling land walking entity movement
@@ -80,12 +80,13 @@ public class WalkController implements IController {
                 );
 
                 // Calculate the height you need to move upward
-                double maxY = Arrays.stream(collisionBlocks)
-                        .flatMap(block -> Arrays.stream(block.getCollisionBoxes()))
-                        .filter(movementBox::intersectsWith)
-                        .map(box -> box.getMaxY())
-                        .max(Double::compareTo)
-                        .orElse(0.0d);
+                double maxY = Double.NEGATIVE_INFINITY;
+                for (Block block : collisionBlocks) {
+                    for (AxisAlignedBB box : block.getCollisionBoxes()) {
+                        if (movementBox.intersectsWith(box) && box.getMaxY() > maxY) maxY = box.getMaxY();
+                    }
+                }
+                if (maxY == Double.NEGATIVE_INFINITY) maxY = 0.0d;
 
                 double diffY = maxY - entity.getY();
 
