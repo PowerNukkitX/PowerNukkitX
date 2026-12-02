@@ -6,6 +6,7 @@ import org.powernukkitx.event.Cancellable;
 import org.powernukkitx.event.HandlerList;
 import org.powernukkitx.utils.EventException;
 import com.google.common.collect.ImmutableMap;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumMap;
 import java.util.Map;
@@ -183,122 +184,136 @@ public class EntityDamageEvent extends EntityEvent implements Cancellable {
         /**
          * Damage caused by contact with a block such as a Cactus
          */
-        CONTACT,
+        CONTACT("contact"),
         /**
          * Damage caused by being attacked by another entity
          */
-        ENTITY_ATTACK,
+        ENTITY_ATTACK("entity_attack"),
         /**
          * Damage caused by being hit by a projectile such as an Arrow
          */
-        PROJECTILE,
+        PROJECTILE("projectile"),
         /**
          * Damage caused by being put in a block
          */
-        SUFFOCATION,
+        SUFFOCATION("suffocation"),
         /**
          * Fall damage
          */
-        FALL,
+        FALL("fall"),
         /**
          * Damage caused by standing in fire
          */
-        FIRE,
+        FIRE("fire"),
         /**
          * Burn damage
          */
-        FIRE_TICK,
+        FIRE_TICK("fire_tick"),
         /**
          * Damage caused by standing in lava
          */
-        LAVA,
+        LAVA("lava"),
         /**
          * Damage caused by running out of air underwater
          */
-        DROWNING,
+        DROWNING("drowning"),
         /**
          * Block explosion damage
          */
-        BLOCK_EXPLOSION,
+        BLOCK_EXPLOSION("block_explosion"),
         /**
          * Entity explosion damage
          */
-        ENTITY_EXPLOSION,
+        ENTITY_EXPLOSION("entity_explosion"),
         /**
          * Damage caused by falling into the void
          */
-        VOID,
+        VOID("void"),
         /**
          * Player commits suicide
          */
-        SUICIDE,
+        SUICIDE("suicide"),
         /**
          * Potion or spell damage
          */
-        MAGIC,
+        MAGIC("magic"),
         /**
          * Plugins
          */
-        CUSTOM,
+        CUSTOM(null),
         /**
          * Damage caused by being struck by lightning
          */
-        LIGHTNING,
+        LIGHTNING("lightning"),
         /**
          * Damage caused by hunger
          */
-        HUNGER,
+        HUNGER("starve"),
         /**
          * Damage caused by Wither
          */
-        WITHER,
+        WITHER("wither"),
         /**
          * Damage caused by weather like a snowman takes damage by rain
          */
-        WEATHER,
+        WEATHER("temperature"),
         /**
          * Damage caused by thorns
          */
-        THORNS,
+        THORNS("thorns"),
         /**
          * Damage caused by falling block
          */
-        FALLING_BLOCK,
+        FALLING_BLOCK("falling_block"),
         /**
          * Damage caused by flying into wall
          */
-        FLYING_INTO_WALL,
+        FLYING_INTO_WALL("fly_into_wall"),
         /**
          * Damage caused when an entity steps on a hot block, like {@link org.powernukkitx.block.BlockID#MAGMA}
          */
-        HOT_FLOOR,
+        HOT_FLOOR("magma"),
         /**
          * Damage caused by fireworks
          */
-        FIREWORKS,
+        FIREWORKS("fireworks"),
         /**
          * Damage caused by temperature
          */
-        FREEZING,
+        FREEZING("freezing"),
         /**
          * Damage caused by no reason (eg: /damage command with cause NONE)
          */
-        NONE,
+        NONE("none"),
         /**
          * Damage caused by a lot of (>24) entities colliding together
          */
-        COLLIDE,
+        COLLIDE(null),
         /**
          * Damage caused by mace attack
          */
-        MACE_SMASH,
+        MACE_SMASH("mace_smash"),
         /**
          * Damage caused by ageing
          */
-        AGE,
+        AGE(null),
         /**
          * Damage caused by a Warden sonic boom
          */
-        SONIC_BOOM
+        SONIC_BOOM("sonic_boom");
+
+        private final @Nullable String bedrockName;
+
+        DamageCause(@Nullable String bedrockName) {
+            this.bedrockName = bedrockName;
+        }
+
+        /**
+         * @return the name Bedrock gives this cause, as behaviour packs write it in fields such as
+         * {@code absorbable_causes}, or null when Bedrock has no such cause
+         */
+        public @Nullable String getBedrockName() {
+            return bedrockName;
+        }
     }
 }

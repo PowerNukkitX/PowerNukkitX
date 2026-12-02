@@ -121,9 +121,12 @@ import org.powernukkitx.registry.CreativeGroupsRegistry;
 import org.powernukkitx.registry.RecipeRegistry;
 import org.powernukkitx.registry.Registries;
 import org.powernukkitx.registry.RegistryCache;
+import org.powernukkitx.addons.AddonManager;
 import org.powernukkitx.resourcepacks.ResourcePackManager;
+import org.powernukkitx.resourcepacks.loader.AddonPackLoader;
 import org.powernukkitx.resourcepacks.loader.CdnResourcePackLoader;
 import org.powernukkitx.resourcepacks.loader.JarPluginResourcePackLoader;
+import org.powernukkitx.resourcepacks.loader.ResourcePackLoader;
 import org.powernukkitx.resourcepacks.loader.ZippedResourcePackLoader;
 import org.powernukkitx.scheduler.ServerScheduler;
 import org.powernukkitx.scheduler.Task;
@@ -249,6 +252,7 @@ public class Server {
     private final boolean levelThreadMode;
     private SimpleCommandMap commandMap;
     private ResourcePackManager resourcePackManager;
+    private AddonManager addonManager;
     private ConsoleCommandSender consoleSender;
     private IScoreboardManager scoreboardManager;
     private FunctionManager functionManager;
@@ -509,10 +513,13 @@ public class Server {
             recipesEnabled = recipes;
         }
 
+        final boolean addonsEnabled = settings.addonSettings().enabled();
         final boolean useRegistryCache = settings.performanceSettings().registryCacheEnabled()
-            && creativeInventoryEnabled && recipesEnabled;
+            && creativeInventoryEnabled && recipesEnabled && !addonsEnabled;
         if (settings.performanceSettings().registryCacheEnabled() && !useRegistryCache) {
-            log.info("Registry cache is bypassed because the creative inventory or recipe registry is disabled by gameplay settings");
+            log.info(addonsEnabled
+                    ? "Registry cache is bypassed because addon support is enabled, and behavior packs change the cached data"
+                    : "Registry cache is bypassed because the creative inventory or recipe registry is disabled by gameplay settings");
         }
 
         final RegistryCache registryCache;
@@ -720,11 +727,19 @@ public class Server {
         }
 
         scoreboardManager = new ScoreboardManager(new LevelDBScoreboardStorage(serverDataDB));
-        this.resourcePackManager = new ResourcePackManager(
+        Set<ResourcePackLoader> packLoaders = new LinkedHashSet<>(List.of(
             new ZippedResourcePackLoader(new File(PowerNukkitX.DATA_PATH, "resource_packs")),
             new JarPluginResourcePackLoader(new File(this.pluginPath)),
-            new CdnResourcePackLoader(this.settings.gameplaySettings()));
-
+            new CdnResourcePackLoader(this.settings.gameplaySettings())));
+        if (this.settings.addonSettings().enabled()) {
+            packLoaders.add(new AddonPackLoader(new File(PowerNukkitX.DATA_PATH, "addons")));
+            packLoaders.add(new AddonPackLoader(new File(PowerNukkitX.DATA_PATH, "behavior_packs")));
+        }
+        this.resourcePackManager = new ResourcePackManager(packLoaders);
+        this.addonManager = new AddonManager();
+        if (this.settings.addonSettings().enabled()) {
+            this.addonManager.loadContent(this.resourcePackManager);
+        }
         this.commandMap = new SimpleCommandMap(this);
         this.pluginManager = new PluginManager(this, this.commandMap);
         this.pluginManager.subscribeToPermission(Server.BROADCAST_CHANNEL_ADMINISTRATIVE, this.consoleSender);
@@ -3256,6 +3271,14 @@ public class Server {
 
     public ResourcePackManager getResourcePackManager() {
         return resourcePackManager;
+    }
+
+    /**
+     * @return the behaviour pack content pipeline, which holds what was parsed out of the
+     * loaded packs; never null, but empty when addon support is disabled
+     */
+    public AddonManager getAddonManager() {
+        return addonManager;
     }
 
     public FreezableArrayManager getFreezableArrayManager() {

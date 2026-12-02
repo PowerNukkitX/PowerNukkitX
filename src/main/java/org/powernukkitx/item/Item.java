@@ -6,6 +6,7 @@ import org.powernukkitx.block.Block;
 import org.powernukkitx.block.BlockAir;
 import org.powernukkitx.block.BlockID;
 import org.powernukkitx.block.BlockState;
+import org.powernukkitx.block.customblock.TagQueryContext;
 import org.powernukkitx.entity.Entity;
 import org.powernukkitx.event.item.ItemWearEvent;
 import org.powernukkitx.event.player.PlayerItemConsumeEvent;
@@ -21,6 +22,8 @@ import org.powernukkitx.level.vibration.VibrationEvent;
 import org.powernukkitx.level.vibration.VibrationType;
 import org.powernukkitx.math.BlockFace;
 import org.powernukkitx.math.Vector3;
+import org.powernukkitx.molang.MolangContext;
+import org.powernukkitx.molang.MolangExpression;
 import org.powernukkitx.plugin.PluginManager;
 import org.powernukkitx.registry.ItemRegistry;
 import org.powernukkitx.registry.Registries;
@@ -1677,6 +1680,27 @@ public abstract class Item implements Cloneable, ItemID {
         return true;
     }
 
+    /**
+     * Splits this item into stacks no larger than {@link #getMaxStackSize()}, each a copy of this item with its
+     * share of the count.
+     *
+     * @return this item alone when its count fits one stack, otherwise the copies; empty when the count is 0
+     * or less
+     */
+    public @NotNull List<Item> splitIntoStacks() {
+        int maxStackSize = Math.max(1, getMaxStackSize());
+        if (getCount() <= maxStackSize) {
+            return getCount() > 0 ? List.of(this) : List.of();
+        }
+        List<Item> stacks = new ArrayList<>((getCount() + maxStackSize - 1) / maxStackSize);
+        for (int left = getCount(); left > 0; left -= maxStackSize) {
+            Item stack = clone();
+            stack.setCount(Math.min(maxStackSize, left));
+            stacks.add(stack);
+        }
+        return stacks;
+    }
+
     @Override
     public Item clone() {
         try {
@@ -2471,7 +2495,7 @@ public abstract class Item implements Cloneable, ItemID {
             String tagsExpr = blk.contains("tags") ? blk.getString("tags") : "";
             if (tagsExpr.isEmpty()) continue;
 
-            boolean matched = anyTagMatches(block, tagsExpr);
+            boolean matched = tagsMatch(block, tagsExpr);
             if (matched) return rule.getInt("speed");
         }
 
@@ -2479,29 +2503,12 @@ public abstract class Item implements Cloneable, ItemID {
     }
 
     /**
-     * Supports: query.any_tag('wood') or query.any_tag('wood','logs')
+     * Evaluates a digger rule's tag expression, such as {@code query.any_tag('wood')} or
+     * {@code query.all_tags('stone', 'minecraft:is_pickaxe_item_destructible')}, against the block's tags.
+     * Compiled expressions are cached by {@link MolangExpression#compile(String)}.
      */
-    private boolean anyTagMatches(Block block, String expr) {
-        int lp = expr.indexOf('('), rp = expr.lastIndexOf(')');
-        if (lp < 0 || rp <= lp + 1) return false;
-
-        String inner = expr.substring(lp + 1, rp);
-        String[] parts = inner.split(",");
-        for (String raw : parts) {
-            String s = raw.trim();
-            if (s.length() >= 2) {
-                char q0 = s.charAt(0), q1 = s.charAt(s.length() - 1);
-                if ((q0 == '\'' && q1 == '\'') || (q0 == '"' && q1 == '"')) {
-                    String tag = s.substring(1, s.length() - 1).trim();
-                    if (!tag.isEmpty()) {
-                        if (block.hasTag(tag)) return true;
-                        if (block.getTags() != null && java.util.Arrays.asList(block.getTags()).contains(tag))
-                            return true;
-                    }
-                }
-            }
-        }
-        return false;
+    private boolean tagsMatch(Block block, String expr) {
+        return MolangExpression.compile(expr).evaluateAsBoolean(new TagQueryContext(block::hasTag));
     }
 
     public boolean toolUseOnBlock(Block block) {
@@ -2576,6 +2583,45 @@ public abstract class Item implements Cloneable, ItemID {
     private CompoundTag customComponents() {
         CustomItemDefinition def = getCustomDefinition();
         return def == null ? null : def.getComponents();
+    }
+
+    /**
+     * @param material the item offered to repair this one in an anvil
+     * @return the durability one {@code material} restores through this custom item's {@code minecraft:repairable},
+     * a number or a Molang expression; 0 when the expression needs a context, or -1 when this item has no such
+     * component, it does not list {@code material}, or {@code material} is the same item, which combines as vanilla
+     * tools do
+     */
+    public int getRepairAmount(@NotNull Item material) {
+        CompoundTag repairable = getCustomItemComponent("minecraft:repairable");
+        if (repairable == null || Objects.equals(getId(), material.getId())) {
+            return -1;
+        }
+        for (CompoundTag entry : repairable.getList("repair_items", CompoundTag.class).getAll()) {
+            for (CompoundTag item : entry.getList("items", CompoundTag.class).getAll()) {
+                if (Objects.equals(item.getString("name"), material.getId())) {
+                    double amount;
+                    if (entry.containsCompound("repair_amount")) {
+                        String expression = entry.getCompound("repair_amount").getString("expression");
+                        amount = expression.isEmpty() ? 0
+                                : MolangExpression.compile(expression).evaluateAsDouble(MolangContext.EMPTY);
+                    } else {
+                        amount = entry.getFloat("repair_amount");
+                    }
+                    return (int) Math.max(0, amount);
+                }
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * @return whether the custom item's {@code liquid_clipped} property is set, so using it aims at liquid
+     * surfaces instead of passing through them; false for every other item
+     */
+    public boolean isLiquidClipped() {
+        CompoundTag properties = getCustomItemProperties();
+        return properties != null && properties.getBoolean("liquid_clipped");
     }
 
     private CompoundTag getCustomItemProperties() {

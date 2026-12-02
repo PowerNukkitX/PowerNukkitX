@@ -116,6 +116,7 @@ public class BlockRedstoneWire extends BlockFlowable implements RedstoneComponen
         // but it used to be fetched - Vector3 and Block both - once per horizontal face.
         boolean coveredFromAbove = this.level.getBlock(baseX, baseY + 1, baseZ).isNormalBlock();
 
+        final boolean stepsDown = this.level.getBlock(baseX, baseY - 1, baseZ).allowsWireToStepDown();
         for (BlockFace face : Plane.HORIZONTAL) {
             int adjacentX = baseX + face.getXOffset();
             int adjacentZ = baseZ + face.getZOffset();
@@ -130,7 +131,7 @@ public class BlockRedstoneWire extends BlockFlowable implements RedstoneComponen
             int upStrength = this.getMaxCurrentStrength(adjacentX, baseY + 1, adjacentZ, strength);
             if (upStrength > strength && !coveredFromAbove) {
                 adjacentBlock = this.level.getBlock(adjacentX, baseY, adjacentZ);
-                if (!(adjacentBlock instanceof BlockSlab slab && slab.isOnTop())) {
+                if (!(adjacentBlock instanceof BlockSlab slab && slab.isOnTop()) && adjacentBlock.allowsWireToStepDown()) {
                     strength = upStrength;
                 }
             }
@@ -141,7 +142,7 @@ public class BlockRedstoneWire extends BlockFlowable implements RedstoneComponen
                 if (adjacentBlock == null) {
                     adjacentBlock = this.level.getBlock(adjacentX, baseY, adjacentZ);
                 }
-                if (!adjacentBlock.isNormalBlock()) {
+                if (!adjacentBlock.isNormalBlock() && stepsDown) {
                     strength = downStrength;
                 }
             }
@@ -273,10 +274,11 @@ public class BlockRedstoneWire extends BlockFlowable implements RedstoneComponen
         final RedstoneSide north, south, west, east;
         try {
             final boolean openAbove = !this.up().isNormalBlock();
-            north = this.connectingSide(BlockFace.NORTH, openAbove);
-            south = this.connectingSide(BlockFace.SOUTH, openAbove);
-            west = this.connectingSide(BlockFace.WEST, openAbove);
-            east = this.connectingSide(BlockFace.EAST, openAbove);
+            final boolean stepsDown = this.down().allowsWireToStepDown();
+            north = this.connectingSide(BlockFace.NORTH, openAbove, stepsDown);
+            south = this.connectingSide(BlockFace.SOUTH, openAbove, stepsDown);
+            west = this.connectingSide(BlockFace.WEST, openAbove, stepsDown);
+            east = this.connectingSide(BlockFace.EAST, openAbove, stepsDown);
         } catch (LevelException e) {
             // a neighbor is outside a loaded chunk, try again on the next update
             return false;
@@ -292,15 +294,15 @@ public class BlockRedstoneWire extends BlockFlowable implements RedstoneComponen
         return this.blockstate.specialValue() != previous;
     }
 
-    private RedstoneSide connectingSide(BlockFace face, boolean openAbove) {
+    private RedstoneSide connectingSide(BlockFace face, boolean openAbove, boolean stepsDown) {
         final Block neighbor = this.getSide(face);
-        if (openAbove) {
+        if (openAbove && neighbor.allowsWireToStepDown()) {
             final boolean holdsWire = neighbor instanceof BlockTrapdoor || this.canBePlacedOn(neighbor);
             if (holdsWire && canConnectTo(neighbor.up(), null)) {
                 return neighbor.isSolid(face.getOpposite()) ? RedstoneSide.UP : RedstoneSide.SIDE;
             }
         }
-        if (canConnectTo(neighbor, face) || !neighbor.isNormalBlock() && canConnectTo(neighbor.down(), null)) {
+        if (canConnectTo(neighbor, face) || stepsDown && !neighbor.isNormalBlock() && canConnectTo(neighbor.down(), null)) {
             return RedstoneSide.SIDE;
         }
         return RedstoneSide.NONE;

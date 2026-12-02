@@ -7,7 +7,7 @@ import org.powernukkitx.inventory.Inventory;
 import org.powernukkitx.inventory.InventoryHolder;
 import org.powernukkitx.inventory.fake.FakeInventory;
 import org.powernukkitx.item.Item;
-import org.powernukkitx.item.ItemBundle;
+import org.powernukkitx.item.StorageItem;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerEnumName;
@@ -97,7 +97,7 @@ public class NetworkMapping {
                     //If player is looking in container, but bundle is not inside the container.
                     item = findBundle(playerInventory, bundleId);
                 }
-                if (item == null && player.getCursorInventory().getUnclonedItem() instanceof ItemBundle onCursor && onCursor.getBundleId() == bundleId) {
+                if (item == null && player.getCursorInventory().getUnclonedItem() instanceof StorageItem onCursor && onCursor.getBundleId() == bundleId) {
                     item = onCursor;
                 }
                 if (item == null) {
@@ -111,10 +111,10 @@ public class NetworkMapping {
         };
     }
 
-    private ItemBundle findBundle(Inventory inventory, int bundleId) {
+    private StorageItem findBundle(Inventory inventory, int bundleId) {
         for (int slot = 0; slot < inventory.getSize(); slot++) {
             Item item = inventory.getUnclonedItem(slot);
-            if (item instanceof ItemBundle bundle && bundle.getBundleId() == bundleId) {
+            if (item instanceof StorageItem bundle && bundle.getBundleId() == bundleId) {
                 return bundle;
             }
         }

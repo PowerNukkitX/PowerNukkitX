@@ -63,7 +63,7 @@ public abstract class TransferItemActionProcessor<T extends TransferItemStackReq
                 sourItem = sourItem.clone().autoAssignStackNetworkId();
                 if (sourItem instanceof INBT inbt) {
                     inbt.onChange(destination);
-                    Server.getInstance().getScheduler().scheduleTask(() -> destination.sendSlot(destinationSlot, player)); //sending the player the slot
+                    sendSlotAfterResponse(destination, destinationSlot, player);
                 }
                 destination.setItem(destinationSlot, sourItem, false);
                 return context.success(List.of(new ItemStackResponseContainerInfo(
@@ -114,6 +114,9 @@ public abstract class TransferItemActionProcessor<T extends TransferItemStackReq
             } else {
                 if (source instanceof CreativeOutputInventory) {
                     sourItem = sourItem.clone().autoAssignStackNetworkId();
+                    if (sourItem instanceof INBT) {
+                        sendSlotAfterResponse(destination, destinationSlot, player);
+                    }
                 }
                 newDest = sourItem;
             }
@@ -198,5 +201,13 @@ public abstract class TransferItemActionProcessor<T extends TransferItemStackReq
                     action.getSource().getFullContainerName()
                 ), destItemStackResponseSlot));
         }
+    }
+
+    /**
+     * Sends the slot once the request is answered, because the response makes the client keep the NBT it
+     * predicted for a created item.
+     */
+    private static void sendSlotAfterResponse(Inventory inventory, int slot, Player player) {
+        Server.getInstance().getScheduler().scheduleTask(() -> inventory.sendSlot(slot, player));
     }
 }

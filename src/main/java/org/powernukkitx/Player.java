@@ -135,9 +135,10 @@ import org.powernukkitx.inventory.fake.FakeInventoryType;
 import org.powernukkitx.item.Item;
 import org.powernukkitx.item.ItemArmor;
 import org.powernukkitx.item.ItemArrow;
-import org.powernukkitx.item.ItemBundle;
 import org.powernukkitx.item.ItemID;
 import org.powernukkitx.item.ItemTool;
+import org.powernukkitx.item.StorageItem;
+import org.powernukkitx.item.customitem.ItemDataDriven;
 import org.powernukkitx.item.enchantment.Enchantment;
 import org.powernukkitx.lang.CommandOutputContainer;
 import org.powernukkitx.lang.LangCode;
@@ -776,7 +777,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
                 }
 
                 if (Objects.equals(clone.getId(), handItem.getId()) || handItem.isNull()) {
-                    inventory.setItemInMainHand(handItem, false);
+                    inventory.setItemInMainHand(handItem, handItem instanceof ItemDataDriven);
                 } else {
                     log.debug("Tried to set item {} but {} had item {} in their hand slot", handItem.getId(), this.getName(), clone.getId());
                 }
@@ -4133,6 +4134,24 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     }
 
     /**
+     * The rules a melee attack by this player applies to its target: this player's attack abilities, and for a
+     * player target that it is in neither creative nor spectator mode and that PvP is on in the settings and in
+     * the level's game rule. Reach is not checked.
+     *
+     * @param target the entity this player would attack
+     * @return whether this player may attack it
+     */
+    public boolean canAttack(@NotNull Entity target) {
+        if (target instanceof Player targetPlayer) {
+            return this.getAdventureSettings().get(AdventureSettings.Type.ATTACK_PLAYERS)
+                    && !targetPlayer.isCreative() && !targetPlayer.isSpectator()
+                    && this.getServer().getSettings().gameplaySettings().pvp()
+                    && this.getLevel().getGameRules().getBoolean(GameRule.PVP);
+        }
+        return this.getAdventureSettings().get(AdventureSettings.Type.ATTACK_MOBS);
+    }
+
+    /**
      * Sends a chat message as this player. If the message begins with a / (forward-slash) it will be treated
      * as a command.
      *
@@ -6352,7 +6371,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         }
         for (int index : inventory.getContents().keySet()) {
             Item item = inventory.getUnclonedItem(index);
-            if (item instanceof ItemBundle bundle) {
+            if (item instanceof StorageItem bundle) {
                 if (bundle.hasNbt()) {
                     bundle.onChange(inventory);
                     inventory.sendSlot(index, this);
@@ -7969,7 +7988,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             this.playerHandle.getWindows().keySet().stream().filter(inv -> !(inv instanceof CreativeOutputInventory)).forEach(inventory -> {
                 for (int index : inventory.getContents().keySet()) {
                     Item item = inventory.getUnclonedItem(index);
-                    if (item instanceof ItemBundle bundle) {
+                    if (item instanceof StorageItem bundle) {
                         if (bundle.hasNbt()) {
                             bundle.onChange(inventory);
                             inventory.sendSlot(index, player);

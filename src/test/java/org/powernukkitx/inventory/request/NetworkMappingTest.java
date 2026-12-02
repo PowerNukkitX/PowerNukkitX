@@ -129,8 +129,20 @@ class NetworkMappingTest {
     }
 
     @Test
-    void cloneOfUninitializedBundleKeepsItsId() {
+    void cloneOfUnplacedBundleIsIndependent() {
+        ItemBundle template = new ItemBundle();
+        template.getInventory();
+        ItemBundle first = template.clone();
+        ItemBundle second = template.clone();
+
+        assertNotEquals(first.getBundleId(), second.getBundleId());
+        assertNotSame(first.getInventory(), second.getInventory());
+    }
+
+    @Test
+    void cloneOfPlacedBundleKeepsItsId() {
         ItemBundle original = new ItemBundle();
+        original.onChange(inventory);
         ItemBundle copy = original.clone();
 
         assertEquals(original.getBundleId(), copy.getBundleId());
