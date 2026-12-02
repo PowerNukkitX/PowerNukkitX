@@ -8,10 +8,8 @@ import com.google.common.io.MoreFiles;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -180,8 +178,8 @@ public class AddonPackLoader implements ResourcePackLoader {
                 if (lowerName.endsWith(".mcpack") || lowerName.endsWith(".zip")) {
                     foundNested = true;
                     File out = uniquePackFile(targetDir, stripExtension(entry.getName()), usedNames);
-                    try (InputStream in = zip.getInputStream(entry); OutputStream os = new FileOutputStream(out)) {
-                        in.transferTo(os);
+                    try (InputStream in = zip.getInputStream(entry)) {
+                        Files.copy(in, out.toPath());
                     }
                 }
             }
@@ -248,7 +246,7 @@ public class AddonPackLoader implements ResourcePackLoader {
     }
 
     private void writeSubZip(ZipFile source, String prefix, File target) throws IOException {
-        try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(target), StandardCharsets.UTF_8)) {
+        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(target.toPath()), StandardCharsets.UTF_8)) {
             Enumeration<? extends ZipEntry> entries = source.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
