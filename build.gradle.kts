@@ -323,7 +323,7 @@ tasks.register<Sync>("copyDependencies") {
     from(configurations.runtimeClasspath)
     into(layout.buildDirectory.dir("libs"))
 
-    preserve { include("powernukkitx-*.jar") }
+    preserve { include("${project.name}-*.jar") }
 
     // Enable up-to-date checking for better incremental builds
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
