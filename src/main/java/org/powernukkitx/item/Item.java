@@ -39,14 +39,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.logging.log4j.util.InternalApi;
 import org.cloudburstmc.nbt.NBTInputStream;
 import org.cloudburstmc.nbt.NBTOutputStream;
-import org.powernukkitx.nbt.tag.ByteTag;
 import org.powernukkitx.nbt.tag.CompoundTag;
-import org.powernukkitx.nbt.tag.DoubleTag;
-import org.powernukkitx.nbt.tag.FloatTag;
 import org.powernukkitx.nbt.tag.IntTag;
 import org.powernukkitx.nbt.tag.ListTag;
-import org.powernukkitx.nbt.tag.LongTag;
-import org.powernukkitx.nbt.tag.ShortTag;
 import org.powernukkitx.nbt.tag.StringTag;
 import org.powernukkitx.nbt.tag.Tag;
 import org.cloudburstmc.nbt.NbtMap;
@@ -63,14 +58,13 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Random;
 import java.util.StringJoiner;
+import java.util.concurrent.ThreadLocalRandom;
 
 import static org.powernukkitx.utils.Utils.dynamic;
 
@@ -2562,7 +2556,7 @@ public abstract class Item implements Cloneable, ItemID {
         }
 
         Enchantment durability = this.getEnchantment(Enchantment.ID_DURABILITY);
-        return durability != null && durability.getLevel() > 0 && (100 / (durability.getLevel() + 1)) <= new Random().nextInt(100);
+        return durability != null && durability.getLevel() > 0 && (100 / (durability.getLevel() + 1)) <= ThreadLocalRandom.current().nextInt(100);
     }
 
     public void incDamage(int v) {

@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.SplittableRandom;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -45,6 +46,10 @@ public class Utils {
     public static final Integer[] EMPTY_INTEGERS = new Integer[0];
 
 
+    /**
+     * @deprecated not thread-safe, but shared by every thread. Use {@link ThreadLocalRandom#current()}.
+     */
+    @Deprecated(forRemoval = true)
     public static final SplittableRandom random = new SplittableRandom();
 
 
@@ -412,25 +417,25 @@ public class Utils {
         if (min == max) {
             return max;
         }
-        return random.nextInt(max + 1 - min) + min;
+        return ThreadLocalRandom.current().nextInt(max + 1 - min) + min;
     }
 
     public static float rand(float min, float max) {
         if (min == max) {
             return max;
         }
-        return min + random.nextFloat() * (max - min);
+        return min + ThreadLocalRandom.current().nextFloat() * (max - min);
     }
 
     public static double rand(double min, double max) {
         if (min == max) {
             return max;
         }
-        return min + random.nextDouble() * (max - min);
+        return min + ThreadLocalRandom.current().nextDouble() * (max - min);
     }
 
     public static boolean rand() {
-        return random.nextBoolean();
+        return ThreadLocalRandom.current().nextBoolean();
     }
 
     /**

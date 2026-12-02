@@ -18,7 +18,6 @@ import org.powernukkitx.level.Sound;
 import org.powernukkitx.level.format.IChunk;
 import org.powernukkitx.math.NukkitMath;
 import org.powernukkitx.nbt.tag.CompoundTag;
-import org.powernukkitx.utils.Utils;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -180,7 +179,7 @@ public abstract class EntityHumanType extends EntityCreature implements IHuman, 
             Enchantment durability = armor.getEnchantment(Enchantment.ID_DURABILITY);
             if (durability != null
                     && durability.getLevel() > 0
-                    && (100 / (durability.getLevel() + 1)) <= Utils.random.nextInt(100)) {
+                    && (100 / (durability.getLevel() + 1)) <= ThreadLocalRandom.current().nextInt(100)) {
                 return armor;
             }
         }

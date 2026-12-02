@@ -111,22 +111,15 @@ public final class LevelDBStorage {
         this(refCount, path, createDefaultOptions());
     }
 
+    /**
+     * Sizes the block cache from the memory the backend actually caches in: the Java heap for the
+     * {@code java} backend, physical memory for the native one. Every open storage gets its own cache.
+     */
     private static Options createDefaultOptions() {
-        long totalMemory = getTotalPhysicalMemory();
+        long memory = LevelDBBackendFactory.usesJavaHeap() ? Runtime.getRuntime().maxMemory() : getTotalPhysicalMemory();
 
-        long cacheSize;
-        int writeBufferSize;
-
-        if (totalMemory <= 230L * 1024L * 1024L) {
-            cacheSize = 20L * 1024L * 1024L;
-            writeBufferSize = 1 * 1024 * 1024;
-        } else if (totalMemory <= 2L * 1024L * 1024L * 1024L) {
-            cacheSize = 40L * 1024L * 1024L;
-            writeBufferSize = 4 * 1024 * 1024;
-        } else {
-            cacheSize = 80L * 1024L * 1024L;
-            writeBufferSize = 4 * 1024 * 1024;
-        }
+        long cacheSize = Math.clamp(memory / 64, 8L * 1024L * 1024L, 80L * 1024L * 1024L);
+        int writeBufferSize = memory <= 230L * 1024L * 1024L ? 1024 * 1024 : 4 * 1024 * 1024;
 
         return new Options()
                 .createIfMissing(true)

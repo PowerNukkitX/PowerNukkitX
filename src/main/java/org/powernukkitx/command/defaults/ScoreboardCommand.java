@@ -30,9 +30,9 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
 
@@ -274,7 +274,7 @@ public class ScoreboardCommand extends VanillaCommand {
                         log.addError("commands.scoreboard.players.random.invalidRange", String.valueOf(min), String.valueOf(max)).output();
                         return 0;
                     }
-                    Random random = new Random();
+                    ThreadLocalRandom random = ThreadLocalRandom.current();
                     for (IScorer scorer : scorers) {
                         int score = (int) (min + random.nextLong(max - min + 1));//avoid "java.lang.IllegalArgumentException: bound must be positive"
                         if (!scoreboard.getLines().containsKey(scorer)) {
