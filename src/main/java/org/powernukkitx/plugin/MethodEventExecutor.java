@@ -54,15 +54,6 @@ public class MethodEventExecutor implements EventExecutor {
     }
 
     /**
-     * @deprecated the executor is always defined in the listener's own class loader, so {@code classLoader} is
-     * ignored. Use {@link #compile(Class, Method)}.
-     */
-    @Deprecated(since = "3.1.0", forRemoval = true)
-    public static EventExecutor compile(ClassLoader classLoader, Class<? extends Listener> listenerClass, Method method) {
-        return compile(listenerClass, method);
-    }
-
-    /**
      * Generates an executor that calls {@code method} directly, defined as a hidden class in the listener's package.
      *
      * @return the executor, or {@code null} if the method is not public or the class cannot be defined

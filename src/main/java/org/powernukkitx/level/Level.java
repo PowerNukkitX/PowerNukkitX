@@ -2731,7 +2731,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
         }
     }
 
-    private void sendChangedBlocks(long chunkIndex, Player[] target, Int2ObjectOpenHashMap<Object> blocks) {
+    void sendChangedBlocks(long chunkIndex, Player[] target, Int2ObjectOpenHashMap<Object> blocks) {
         if (target.length == 0 || blocks.isEmpty()) return;
 
         Int2ObjectOpenHashMap<IntArrayList> changesBySubChunk = new Int2ObjectOpenHashMap<>();

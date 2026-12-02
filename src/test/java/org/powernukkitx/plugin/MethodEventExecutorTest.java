@@ -18,17 +18,21 @@ public class MethodEventExecutorTest {
 
     public static class PublicListener implements Listener {
         int calls;
+        CountingEvent received;
 
         public void onEvent(CountingEvent event) {
             calls++;
+            received = event;
         }
     }
 
     static class PackagePrivateListener implements Listener {
         int calls;
+        CountingEvent received;
 
         public void onEvent(CountingEvent event) {
             calls++;
+            received = event;
         }
     }
 
@@ -40,9 +44,11 @@ public class MethodEventExecutorTest {
 
         Assertions.assertNotNull(executor);
         Assertions.assertInstanceOf(CompiledExecutor.class, executor);
-        executor.execute(listener, new CountingEvent());
+        CountingEvent event = new CountingEvent();
+        executor.execute(listener, event);
         executor.execute(listener, new OtherEvent());
         Assertions.assertEquals(1, listener.calls);
+        Assertions.assertSame(event, listener.received);
         Assertions.assertEquals("onEvent", ((CompiledExecutor) executor).getOriginMethod().getName());
     }
 
@@ -53,7 +59,9 @@ public class MethodEventExecutorTest {
                 PackagePrivateListener.class.getMethod("onEvent", CountingEvent.class));
 
         Assertions.assertNotNull(executor);
-        executor.execute(listener, new CountingEvent());
+        CountingEvent event = new CountingEvent();
+        executor.execute(listener, event);
         Assertions.assertEquals(1, listener.calls);
+        Assertions.assertSame(event, listener.received);
     }
 }

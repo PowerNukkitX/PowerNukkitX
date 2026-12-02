@@ -19,7 +19,6 @@ import org.powernukkitx.math.AxisAlignedBB;
 import org.powernukkitx.math.SimpleAxisAlignedBB;
 import org.powernukkitx.math.Vector3;
 
-import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -35,7 +34,7 @@ public class LevelBlockSyncTest {
     private static final int CHUNK_Z = -173;
 
     @Test
-    void changedBlocksAreGroupedPerSubChunk(Level level) throws Exception {
+    void changedBlocksAreGroupedPerSubChunk(Level level) {
         level.getChunk(CHUNK_X, CHUNK_Z, true);
         int baseX = CHUNK_X << 4;
         int baseZ = CHUNK_Z << 4;
@@ -49,9 +48,7 @@ public class LevelBlockSyncTest {
         }
 
         Player player = Mockito.mock(Player.class);
-        Method send = Level.class.getDeclaredMethod("sendChangedBlocks", long.class, Player[].class, Int2ObjectOpenHashMap.class);
-        send.setAccessible(true);
-        send.invoke(level, Level.chunkHash(CHUNK_X, CHUNK_Z), new Player[]{player}, changes);
+        level.sendChangedBlocks(Level.chunkHash(CHUNK_X, CHUNK_Z), new Player[]{player}, changes);
 
         ArgumentCaptor<BedrockPacket> sent = ArgumentCaptor.forClass(BedrockPacket.class);
         Mockito.verify(player, Mockito.atLeastOnce()).sendPacket(sent.capture());
