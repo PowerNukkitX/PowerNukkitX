@@ -874,7 +874,7 @@ public class Server {
             pool)
             : CompletableFuture.runAsync(Registries.RECIPE::initDisabled, pool);
 
-        CompletableFuture<Void> professionF = blockStateF.thenRunAsync(Profession::init, getInstance().getComputeThreadPool());
+        CompletableFuture<Void> professionF = blockStateF.thenRunAsync(Profession::init, pool);
         CompletableFuture<Void> miscF = CompletableFuture.runAsync(() -> {
             Updater updater = BlockStateUpdaterBase.INSTANCE;
             Enchantment.init();
