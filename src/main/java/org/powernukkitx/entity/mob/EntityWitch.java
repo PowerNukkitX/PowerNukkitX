@@ -2,8 +2,7 @@ package org.powernukkitx.entity.mob;
 
 import org.powernukkitx.Player;
 import org.powernukkitx.entity.EntityWalkable;
-import org.powernukkitx.entity.ai.behavior.Behavior;
-import org.powernukkitx.entity.ai.behaviorgroup.BehaviorGroup;
+import org.powernukkitx.entity.ai.EntityAI;
 import org.powernukkitx.entity.ai.behaviorgroup.IBehaviorGroup;
 import org.powernukkitx.entity.ai.controller.LookController;
 import org.powernukkitx.entity.ai.controller.WalkController;
@@ -17,6 +16,7 @@ import org.powernukkitx.entity.ai.executor.UsePotionExecutor;
 import org.powernukkitx.entity.ai.memory.CoreMemoryTypes;
 import org.powernukkitx.entity.ai.route.finder.impl.SimpleFlatAStarRouteFinder;
 import org.powernukkitx.entity.ai.route.posevaluator.WalkingPosEvaluator;
+import org.powernukkitx.entity.ai.sensor.ISensor;
 import org.powernukkitx.entity.ai.sensor.NearestEntitySensor;
 import org.powernukkitx.entity.ai.sensor.NearestPlayerSensor;
 import org.powernukkitx.entity.components.HealthComponent;
@@ -51,23 +51,25 @@ public class EntityWitch extends EntityMob implements EntityWalkable {
 
     @Override
     protected IBehaviorGroup requireBehaviorGroup() {
-        return BehaviorGroup.builder(this)
-                .coreBehaviors(
-                        new Behavior(new PlaySoundExecutor(Sound.MOB_WITCH_AMBIENT), new RandomSoundEvaluator(), 2, 1),
-                        new Behavior(new FlatRandomRoamExecutor(0.3f, 12, 100, false, -1, true, 10), none(), 1, 1)
-                )
-                .behaviors(
-                        new Behavior(new UsePotionExecutor(0.3f, 30, 20), all(
+        return EntityAI.of(this)
+                .coreBehavior(new PlaySoundExecutor(Sound.MOB_WITCH_AMBIENT))
+                        .when(new RandomSoundEvaluator())
+                .coreBehavior(new FlatRandomRoamExecutor(0.3f, 12, 100, false, -1, true, 10))
+                .behavior(new UsePotionExecutor(0.3f, 30, 20))
+                        .when(all(
                                 new MemoryCheckNotEmptyEvaluator(CoreMemoryTypes.LAST_BE_ATTACKED_TIME),
                                 entity -> entity.getLevel().getTick() - getMemoryStorage().get(CoreMemoryTypes.LAST_BE_ATTACKED_TIME) <= 1
-                        ), 4, 1, 1, false),
-                        new Behavior(new PotionThrowExecutor(CoreMemoryTypes.ATTACK_TARGET, 0.3f, 15, true, 30, 20), new EntityCheckEvaluator(CoreMemoryTypes.ATTACK_TARGET), 3, 1),
-                        new Behavior(new PotionThrowExecutor(CoreMemoryTypes.NEAREST_GOLEM, 0.3f, 15, true, 30, 20), new EntityCheckEvaluator(CoreMemoryTypes.NEAREST_GOLEM), 2, 1),
-                        new Behavior(new PotionThrowExecutor(CoreMemoryTypes.NEAREST_PLAYER, 0.3f, 15, true, 30, 20), new EntityCheckEvaluator(CoreMemoryTypes.NEAREST_PLAYER), 1, 1)
-                )
+                        ))
+                        .evaluateOnce()
+                .behavior(new PotionThrowExecutor(CoreMemoryTypes.ATTACK_TARGET, 0.3f, 15, true, 30, 20))
+                        .when(new EntityCheckEvaluator(CoreMemoryTypes.ATTACK_TARGET))
+                .behavior(new PotionThrowExecutor(CoreMemoryTypes.NEAREST_GOLEM, 0.3f, 15, true, 30, 20))
+                        .when(new EntityCheckEvaluator(CoreMemoryTypes.NEAREST_GOLEM))
+                .behavior(new PotionThrowExecutor(CoreMemoryTypes.NEAREST_PLAYER, 0.3f, 15, true, 30, 20))
+                        .when(new EntityCheckEvaluator(CoreMemoryTypes.NEAREST_PLAYER))
                 .sensors(
                         new NearestPlayerSensor(16, 0, 20),
-                        new NearestEntitySensor(EntityGolem.class, CoreMemoryTypes.NEAREST_GOLEM, 42, 0)
+                        new NearestEntitySensor(EntityGolem.class, CoreMemoryTypes.NEAREST_GOLEM, 42, 0, ISensor.DEFAULT_TARGETING_PERIOD)
                 )
                 .controllers(new WalkController(), new LookController(true, true))
                 .routeFinder(new SimpleFlatAStarRouteFinder(new WalkingPosEvaluator(), this))
@@ -120,22 +122,21 @@ public class EntityWitch extends EntityMob implements EntityWalkable {
                 Utils.rand(4, 8 + looting)
         ));
 
-        int max = 6 + (looting * 3);
+        int rolls = Utils.rand(1, 3);
+        for (int i = 0; i < rolls; i++) {
+            // the stick is twice as likely as the five other entries
+            String id = switch (Utils.rand(0, 6)) {
+                case 0, 1 -> Item.STICK;
+                case 2 -> Item.SPIDER_EYE;
+                case 3 -> Item.GLOWSTONE_DUST;
+                case 4 -> Item.GUNPOWDER;
+                case 5 -> Item.SUGAR;
+                default -> Item.GLASS_BOTTLE;
+            };
 
-        record ExtraDrop(String id, int chance) {}
-
-        ExtraDrop[] extras = {
-                new ExtraDrop(Item.STICK, 3349),
-                new ExtraDrop(Item.SPIDER_EYE, 1787),
-                new ExtraDrop(Item.GLOWSTONE_DUST, 1787),
-                new ExtraDrop(Item.GUNPOWDER, 1787),
-                new ExtraDrop(Item.SUGAR, 1787),
-                new ExtraDrop(Item.GLASS_BOTTLE, 1787)
-        };
-
-        for (ExtraDrop drop : extras) {
-            if (Utils.rand(0, 9999) < drop.chance()) {
-                drops.add(Item.get(drop.id(), 0, Utils.rand(0, max)));
+            int amount = Utils.rand(0, 2 + looting);
+            if (amount > 0) {
+                drops.add(Item.get(id, 0, amount));
             }
         }
 

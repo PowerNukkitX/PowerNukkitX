@@ -83,7 +83,7 @@ public class EntityFallingBlock extends Entity {
 
     @Override
     public boolean canCollide() {
-        return Objects.equals(blockState.getIdentifier(), BlockID.ANVIL);
+        return super.canCollide() && Objects.equals(blockState.getIdentifier(), BlockID.ANVIL);
     }
 
     @Override
@@ -108,6 +108,12 @@ public class EntityFallingBlock extends Entity {
                     close();
                     return;
                 } else this.blockState = blockState;
+            }
+            if (this.blockState == null) {
+                // No "Block" tag (hand-made or old NBT): there is nothing to show or place, so drop the entity
+                // instead of failing its construction.
+                close();
+                return;
             }
 
             breakOnLava = nbtMap.getBoolean("BreakOnLava");

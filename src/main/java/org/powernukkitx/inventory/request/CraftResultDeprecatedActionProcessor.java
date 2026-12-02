@@ -12,6 +12,7 @@ import org.powernukkitx.item.enchantment.Enchantment;
 import org.powernukkitx.recipe.Recipe;
 import org.powernukkitx.recipe.RecipeType;
 
+import static org.powernukkitx.inventory.request.CraftRecipeActionProcessor.MULTI_RESULT_KEY;
 import static org.powernukkitx.inventory.request.CraftRecipeActionProcessor.RECIPE_DATA_KEY;
 
 /**
@@ -31,24 +32,33 @@ public class CraftResultDeprecatedActionProcessor implements ItemStackRequestAct
     @Override
     public ActionResponse handle(CraftResultsDeprecatedAction action, Player player, ItemStackRequestContext context) {
         if (context.has(RECIPE_DATA_KEY) && ((Recipe) context.get(RECIPE_DATA_KEY)).getType() == RecipeType.MULTI) {
-            if (action.getResultItemsDeprecated().length == 0) {
-                log.warn("Multi recipe result is missing!");
-                return context.error();
-            }
-            Item resultItem = Item.fromNetwork(action.getResultItemsDeprecated()[0]);
-            if (resultItem.isNull() || resultItem.getCount() <= 0 || resultItem.getCount() > resultItem.getMaxStackSize()) {
-                log.warn("Invalid multi recipe result {}!", resultItem);
-                return context.error();
-            }
-            if (!validateResultAgainstInput(player, resultItem)) {
-                return context.error();
+            Item resultItem = context.get(MULTI_RESULT_KEY);
+            if (resultItem == null || resultItem.isNull()) {
+                var resultItems = action.getResultItemsDeprecated();
+                if (resultItems == null || resultItems.length == 0) {
+                    log.warn("Multi recipe result is missing!");
+                    return context.error();
+                }
+                resultItem = Item.fromNetwork(resultItems[0]);
+                if (resultItem.isNull() || resultItem.getCount() <= 0 || resultItem.getCount() > resultItem.getMaxStackSize()) {
+                    log.warn("Invalid multi recipe result {}!", resultItem);
+                    return context.error();
+                }
+                if (!validateResultAgainstInput(player, resultItem)) {
+                    return context.error();
+                }
             }
             var createdOutput = player.getCreativeOutputInventory();
             resultItem.autoAssignStackNetworkId();
             createdOutput.setItem(0, resultItem, false);
             return null;
         }
-        context.put(NO_RESPONSE_DESTROY_KEY, true);
+        // The destroy actions that follow a craft only clear leftovers of slots the server already
+        // emptied. Without such a craft in this request there is nothing to swallow, so the key stays
+        // unset and DestroyActionProcessor validates the destroy for real.
+        if (context.hasServerConsumed()) {
+            context.put(NO_RESPONSE_DESTROY_KEY, true);
+        }
         return null;
     }
 

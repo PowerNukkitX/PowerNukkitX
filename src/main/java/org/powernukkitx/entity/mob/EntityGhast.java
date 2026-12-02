@@ -1,9 +1,9 @@
 package org.powernukkitx.entity.mob;
 
+import org.powernukkitx.Player;
 import org.powernukkitx.entity.Entity;
 import org.powernukkitx.entity.EntityFlyable;
-import org.powernukkitx.entity.ai.behavior.Behavior;
-import org.powernukkitx.entity.ai.behaviorgroup.BehaviorGroup;
+import org.powernukkitx.entity.ai.EntityAI;
 import org.powernukkitx.entity.ai.behaviorgroup.IBehaviorGroup;
 import org.powernukkitx.entity.ai.controller.LiftController;
 import org.powernukkitx.entity.ai.controller.LookController;
@@ -20,6 +20,8 @@ import org.powernukkitx.entity.ai.sensor.NearestPlayerSensor;
 import org.powernukkitx.entity.components.HealthComponent;
 import org.powernukkitx.entity.components.MovementComponent;
 import org.powernukkitx.entity.projectile.EntityFireball;
+import org.powernukkitx.event.entity.EntityDamageByEntityEvent;
+import org.powernukkitx.event.entity.EntityDamageEvent;
 import org.powernukkitx.item.Item;
 import org.powernukkitx.item.enchantment.Enchantment;
 import org.powernukkitx.level.Sound;
@@ -51,15 +53,14 @@ public class EntityGhast extends EntityMob implements EntityFlyable {
 
     @Override
     public IBehaviorGroup requireBehaviorGroup() {
-        return BehaviorGroup.builder(this)
-                .coreBehaviors(
-                        new Behavior(new PlaySoundExecutor(Sound.MOB_GHAST_MOAN), new RandomSoundEvaluator(), 2, 1),
-                        new Behavior(new SpaceRandomRoamExecutor(0.15f, 12, 100, 200, false, -1, true, 10), none(), 1, 1)
-                )
-                .behaviors(
-                        new Behavior(new GhastShootExecutor(CoreMemoryTypes.ATTACK_TARGET, 0.3f, 64, true, 60, 10), new EntityCheckEvaluator(CoreMemoryTypes.ATTACK_TARGET), 2, 1),
-                        new Behavior(new GhastShootExecutor(CoreMemoryTypes.NEAREST_PLAYER, 0.3f, 28, true, 60, 10), new EntityCheckEvaluator(CoreMemoryTypes.NEAREST_PLAYER), 1, 1)
-                )
+        return EntityAI.of(this)
+                .coreBehavior(new PlaySoundExecutor(Sound.MOB_GHAST_MOAN))
+                        .when(new RandomSoundEvaluator())
+                .coreBehavior(new SpaceRandomRoamExecutor(0.15f, 12, 100, 200, false, -1, true, 10))
+                .behavior(new GhastShootExecutor(CoreMemoryTypes.ATTACK_TARGET, 0.3f, 64, true, 60, 10))
+                        .when(new EntityCheckEvaluator(CoreMemoryTypes.ATTACK_TARGET))
+                .behavior(new GhastShootExecutor(CoreMemoryTypes.NEAREST_PLAYER, 0.3f, 28, true, 60, 10))
+                        .when(new EntityCheckEvaluator(CoreMemoryTypes.NEAREST_PLAYER))
                 .sensors(new NearestPlayerSensor(64, 0, 20))
                 .controllers(new SpaceMoveController(), new LookController(true, true), new LiftController())
                 .routeFinder(new SimpleSpaceAStarRouteFinder(new FlyingPosEvaluator(), this))
@@ -113,18 +114,20 @@ public class EntityGhast extends EntityMob implements EntityFlyable {
 
         int looting = weapon.getEnchantmentLevel(Enchantment.ID_LOOTING);
 
-        if (Utils.rand(0, 1) == 1) {
-            int amount = Utils.rand(0, 1 + looting);
-            if (amount > 0) {
-                drops.add(Item.get(Item.GHAST_TEAR, 0, amount));
-            }
+        int tears = Utils.rand(0, 1 + looting);
+        if (tears > 0) {
+            drops.add(Item.get(Item.GHAST_TEAR, 0, tears));
         }
 
-        if (Utils.rand(0, 2) != 0) {
-            int amount = Utils.rand(0, 2 + looting);
-            if (amount > 0) {
-                drops.add(Item.get(Item.GUNPOWDER, 0, amount));
-            }
+        int gunpowder = Utils.rand(0, 2 + looting);
+        if (gunpowder > 0) {
+            drops.add(Item.get(Item.GUNPOWDER, 0, gunpowder));
+        }
+
+        if (this.lastDamageCause instanceof EntityDamageByEntityEvent event
+                && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION
+                && event.getDamager() instanceof Player) {
+            drops.add(Item.get(Item.MUSIC_DISC_TEARS));
         }
 
         return drops.toArray(Item.EMPTY_ARRAY);

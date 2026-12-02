@@ -15,15 +15,21 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LoggerContext;
 import org.apache.logging.log4j.core.config.Configuration;
 import org.apache.logging.log4j.core.config.LoggerConfig;
+import org.powernukkitx.config.ServerSettings;
+import org.powernukkitx.config.YamlSnakeYamlConfigurer;
+import org.powernukkitx.registry.RegistryCache;
+import eu.okaeri.configs.ConfigManager;
 
 import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -34,6 +40,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.powernukkitx.utils.Utils.dynamic;
@@ -90,7 +97,7 @@ public class PowerNukkitX {
         Path propertiesPath = Paths.get(DATA_PATH, "server.properties");
         if (!disableSentry.get() && Files.isRegularFile(propertiesPath)) {
             Properties properties = new Properties();
-            try (FileReader reader = new FileReader(propertiesPath.toFile())) {
+            try (Reader reader = new InputStreamReader(Files.newInputStream(propertiesPath), StandardCharsets.UTF_8)) {
                 properties.load(reader);
 
                 String value = properties.getProperty("disable-auto-bug-report", "false");
@@ -135,6 +142,7 @@ public class PowerNukkitX {
         OptionSpec<String> jsDebugPortSpec = parser.accepts("js-debug", "Debug javascript using chrome dev tool with specific port.").withRequiredArg().ofType(String.class);
         OptionSpec<String> serverNameSpec = parser.accepts("server-name", "Set the server name (MOTD)").withRequiredArg().ofType(String.class);
         OptionSpec<Integer> portSpec = parser.accepts("port", "Set the server port").withRequiredArg().ofType(Integer.class);
+        OptionSpec<Void> aotTrainSpec = parser.accepts("aot-train", "Load the registries and exit. Run once with -XX:AOTCacheOutput=<file>, then start with -XX:AOTCache=<file> for a faster boot");
 
         // Parse arguments
         OptionSet options = parser.parse(args);
@@ -146,6 +154,11 @@ public class PowerNukkitX {
             } catch (IOException e) {
                 // ignore
             }
+            return;
+        }
+
+        if (options.has(aotTrainSpec)) {
+            trainAotCache();
             return;
         }
 
@@ -260,6 +273,33 @@ public class PowerNukkitX {
         Runtime.getRuntime().halt(0); // force exit
     }
 
+    private static void trainAotCache() {
+        int status = 0;
+        try {
+            ServerSettings settings = ConfigManager.create(ServerSettings.class, it -> {
+                it.withConfigurer(new YamlSnakeYamlConfigurer());
+                it.withBindFile(new File(DATA_PATH, "pnx.yml"));
+                it.withRemoveOrphans(true);
+                it.saveDefaults();
+                it.load(true);
+            });
+            boolean creativeInventoryEnabled = settings.gameplaySettings().enableCreativeInventory();
+            boolean recipesEnabled = settings.gameplaySettings().enableRecipes() && creativeInventoryEnabled;
+            boolean useRegistryCache = settings.performanceSettings().registryCacheEnabled()
+                    && creativeInventoryEnabled && recipesEnabled;
+            RegistryCache registryCache = useRegistryCache
+                    ? RegistryCache.tryLoad(Path.of(settings.performanceSettings().registryCachePath()))
+                    : null;
+            Server.startRegistries(ForkJoinPool.commonPool(), registryCache, creativeInventoryEnabled, recipesEnabled).join();
+            log.info("AOT training run finished");
+        } catch (Throwable t) {
+            log.error("AOT training run failed", t);
+            status = 1;
+        }
+        LogManager.shutdown();
+        System.exit(status);
+    }
+
     // Holds an exclusive lock on server.lock so a second server started from the same directory or jar refuses to boot.
     private static boolean acquireSingleInstanceLock() {
         try {
@@ -295,7 +335,7 @@ public class PowerNukkitX {
     }
 
     private static boolean requiresShortTitle() {
-        //Shorter title for windows 8/2012
+        //Shorter title for Microsoft Windows 8/2012
         String osName = System.getProperty("os.name").toLowerCase(Locale.ENGLISH);
         return osName.contains("windows") && (osName.contains("windows 8") || osName.contains("2012"));
     }

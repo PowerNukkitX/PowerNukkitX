@@ -10,6 +10,8 @@ import org.powernukkitx.inventory.InputInventory;
 import org.powernukkitx.inventory.Inventory;
 import org.powernukkitx.inventory.SmithingInventory;
 import org.powernukkitx.item.Item;
+import org.powernukkitx.item.ItemBanner;
+import org.powernukkitx.item.ItemShield;
 import org.powernukkitx.item.enchantment.Enchantment;
 import org.powernukkitx.item.enchantment.EnchantmentHelper;
 import org.powernukkitx.nbt.tag.CompoundTag;
@@ -31,6 +33,7 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import lombok.extern.slf4j.Slf4j;
 import org.cloudburstmc.protocol.bedrock.data.TrimMaterial;
 import org.cloudburstmc.protocol.bedrock.data.TrimPattern;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerEnumName;
 import org.cloudburstmc.protocol.bedrock.data.inventory.EnchantmentInstance;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemEnchantOption;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.CraftRecipeAction;
@@ -40,6 +43,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Allay Project 2023/12/1
@@ -50,7 +54,72 @@ import java.util.Optional;
 public class CraftRecipeActionProcessor implements ItemStackRequestActionProcessor<CraftRecipeAction> {
     public static final String RECIPE_DATA_KEY = "recipe";
     public static final String ENCH_RECIPE_KEY = "ench_recipe";
+    /**
+     * @deprecated use {@link ItemStackRequestContext#isServerConsumed} with
+     * {@link ContainerEnumName#CRAFTING_INPUT_CONTAINER}. Still set for plugins that read it.
+     */
+    @Deprecated
     public static final String GRID_CONSUMED_KEY = "grid_consumed";
+    static final String MULTI_RESULT_KEY = "multi_result";
+    static final UUID REPAIR_ITEM_RECIPE_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+    private Item computeMultiRecipeResult(Item[][] data) {
+        ItemShield shield = null;
+        ItemBanner banner = null;
+        for (Item[] row : data) {
+            for (Item ingredient : row) {
+                if (ingredient == null || ingredient.isNull()) continue;
+                if (ingredient instanceof ItemShield s) {
+                    if (shield != null) return null;
+                    shield = s;
+                } else if (ingredient instanceof ItemBanner b) {
+                    if (banner != null) return null;
+                    banner = b;
+                } else {
+                    return null;
+                }
+            }
+        }
+        if (shield != null && banner != null && !shield.hasBannerPattern()) {
+            ItemShield result = (ItemShield) shield.clone();
+            result.setCount(1);
+            result.setBannerPattern(banner);
+            return result;
+        }
+        return null;
+    }
+
+    static Item computeRepairRecipeResult(Item[][] data) {
+        Item first = null;
+        Item second = null;
+        for (Item[] row : data) {
+            for (Item ingredient : row) {
+                if (ingredient == null || ingredient.isNull()) continue;
+                if (first == null) {
+                    first = ingredient;
+                } else if (second == null) {
+                    second = ingredient;
+                } else {
+                    return null;
+                }
+            }
+        }
+        if (first == null || second == null || first.getCount() != 1 || second.getCount() != 1
+                || !first.getId().equals(second.getId()) || !first.canTakeDamage()
+                || first.getMaxDurability() <= 0 || first.getMaxDurability() != second.getMaxDurability()) {
+            return null;
+        }
+
+        int maxDurability = first.getMaxDurability();
+        int remainingDurability = maxDurability - first.getDamage()
+                + maxDurability - second.getDamage()
+                + maxDurability * 5 / 100;
+        int resultingDamage = Math.max(maxDurability - remainingDurability + 1, 0);
+        Item result = first.clone().clearNamedTag();
+        result.setCount(1);
+        result.setDamage(resultingDamage);
+        return result;
+    }
 
     public boolean checkTrade(CompoundTag recipeInput, Item input, int subtract) {
         String id = input.getId();
@@ -82,6 +151,7 @@ public class CraftRecipeActionProcessor implements ItemStackRequestActionProcess
                 return context.error();
             }
             final ItemEnchantOption enchantOptionData = enchantOptionWithEntry.getOption();
+            context.markServerConsumed(ContainerEnumName.ENCHANTING_INPUT_CONTAINER, ContainerEnumName.ENCHANTING_MATERIAL_CONTAINER);
             Item first = inventory.getItem(0);
             if (first.isNull()) {
                 log.error("Can't find enchant input!");
@@ -99,7 +169,7 @@ public class CraftRecipeActionProcessor implements ItemStackRequestActionProcess
             EnchantItemEvent event = new EnchantItemEvent((EnchantInventory) inventory, first.clone().autoAssignStackNetworkId(), item, enchantOptionData.getCost(), player);
             Server.getInstance().getPluginManager().callEvent(event);
             if (!event.isCancelled()) {
-                if ((player.getGamemode() & 0x01) == 0) {
+                if (!player.isCreative()) {
                     int lapisCost = enchantOptionWithEntry.getEntry() + 1;
                     if (inventory.getItem(1).getCount() < lapisCost) {
                         return context.error();
@@ -120,6 +190,7 @@ public class CraftRecipeActionProcessor implements ItemStackRequestActionProcess
                 log.error("Can't find trade recipe from netId {}", action.getRecipeNetId());
                 return context.error();
             }
+            context.markServerConsumed(ContainerEnumName.TRADE2_INGREDIENT1_CONTAINER, ContainerEnumName.TRADE2_INGREDIENT2_CONTAINER);
             if (action.getNumberOfRequestedCrafts() < 1) {
                 log.error("Invalid number of requested crafts {}", action.getNumberOfRequestedCrafts());
                 return context.error();
@@ -151,7 +222,6 @@ public class CraftRecipeActionProcessor implements ItemStackRequestActionProcess
                     if (checkTrade(tradeRecipe.getCompound("buyB"), second, reductionB)) return context.error();
                     if (tradeRecipe.getInt("uses") + action.getNumberOfRequestedCrafts() > tradeRecipe.getInt("maxUses"))
                         return context.error();
-                    player.getCreativeOutputInventory().setItem(output);
                 }
             } else if (ca) {
                 if (first.isNull()) {
@@ -161,23 +231,25 @@ public class CraftRecipeActionProcessor implements ItemStackRequestActionProcess
                     if (checkTrade(tradeRecipe.getCompound("buyA"), first, reductionA)) return context.error();
                     if (tradeRecipe.getInt("uses") + action.getNumberOfRequestedCrafts() > tradeRecipe.getInt("maxUses"))
                         return context.error();
-                    inventory.sendContents(player);
-                    player.getCreativeOutputInventory().setItem(output);
                 }
             }
             if (ca) {
                 int craftsN = action.getNumberOfRequestedCrafts();
                 int requiredA = Math.max(tradeRecipe.getCompound("buyA").getByte("Count") - reductionA, 1);
-                if (requiredA * craftsN > first.getCount()) {
+                if ((long) requiredA * craftsN > first.getCount()) {
                     return context.error();
                 }
                 int requiredB = 0;
                 if (cb) {
                     requiredB = Math.max(tradeRecipe.getCompound("buyB").getByte("Count") - reductionB, 1);
-                    if (requiredB * craftsN > second.getCount()) {
+                    if ((long) requiredB * craftsN > second.getCount()) {
                         return context.error();
                     }
                 }
+                if (!cb) {
+                    inventory.sendContents(player);
+                }
+                player.getCreativeOutputInventory().setItem(output);
                 inventory.decreaseCount(0, requiredA * craftsN);
                 if (cb) {
                     inventory.decreaseCount(1, requiredB * craftsN);
@@ -229,6 +301,17 @@ public class CraftRecipeActionProcessor implements ItemStackRequestActionProcess
             return context.error();
         } else {
             Inventory craftInventory = (Inventory) craft;
+            Item multiResult = null;
+            if (recipe instanceof MultiRecipe multiRecipe && recipe.getResults().isEmpty()) {
+                if (REPAIR_ITEM_RECIPE_ID.equals(multiRecipe.getId())) {
+                    multiResult = computeRepairRecipeResult(data);
+                    if (multiResult == null || multiResult.isNull()) {
+                        return context.error();
+                    }
+                } else {
+                    multiResult = computeMultiRecipeResult(data);
+                }
+            }
             if (recipe instanceof ShapelessRecipe shapelessRecipe) {
                 if (!consumeShapelessRecipe(shapelessRecipe, craftInventory, numberOfRequestedCrafts)) {
                     return context.error();
@@ -242,10 +325,14 @@ public class CraftRecipeActionProcessor implements ItemStackRequestActionProcess
                     return context.error();
                 }
             }
+            context.markServerConsumed(ContainerEnumName.CRAFTING_INPUT_CONTAINER);
             context.put(GRID_CONSUMED_KEY, true);
             player.getRecipeBook().unlock(recipe);
             if (recipe instanceof MultiRecipe && recipe.getResults().isEmpty()) {
                 context.put(RECIPE_DATA_KEY, recipe);
+                if (multiResult != null && !multiResult.isNull()) {
+                    context.put(MULTI_RESULT_KEY, multiResult);
+                }
             } else if (recipe.getResults().size() == 1) {
                 // If the recipe has a single output item, the client will not send a CreateAction; in this case, we will output the item directly to CREATED_OUTPUT in CraftRecipeAction
                 // If the recipe has multiple output items, the client will send a CreateAction; in this case, we will output the items to CREATED_OUTPUT within the CreateActionProcessor
@@ -270,6 +357,7 @@ public class CraftRecipeActionProcessor implements ItemStackRequestActionProcess
     }
 
     public ActionResponse handleSmithingUpgrade(SmithingTransformRecipe recipe, Player player, ItemStackRequestContext context) {
+        context.markServerConsumed(ContainerEnumName.SMITHING_TABLE_INPUT_CONTAINER, ContainerEnumName.SMITHING_TABLE_MATERIAL_CONTAINER, ContainerEnumName.SMITHING_TABLE_TEMPLATE_CONTAINER);
         Optional<Inventory> topWindow = player.getTopWindow();
         if (topWindow.isEmpty()) {
             log.error("the player's haven't open any inventory!");
@@ -313,6 +401,7 @@ public class CraftRecipeActionProcessor implements ItemStackRequestActionProcess
     }
 
     public ActionResponse handleSmithingTrim(Player player, ItemStackRequestContext context) {
+        context.markServerConsumed(ContainerEnumName.SMITHING_TABLE_INPUT_CONTAINER, ContainerEnumName.SMITHING_TABLE_MATERIAL_CONTAINER, ContainerEnumName.SMITHING_TABLE_TEMPLATE_CONTAINER);
         Optional<Inventory> topWindow = player.getTopWindow();
         if (topWindow.isEmpty()) {
             log.error("the player's haven't open any inventory!");

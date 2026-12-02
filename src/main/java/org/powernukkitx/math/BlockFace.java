@@ -2,6 +2,7 @@ package org.powernukkitx.math;
 
 import org.powernukkitx.utils.random.RandomSourceProvider;
 import com.google.common.collect.Iterators;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.util.Collections;
 import java.util.EnumSet;
@@ -101,7 +102,22 @@ public enum BlockFace {
     }
 
     /**
-     * Get a BlockFace by it's index (0-5). The order is D-U-N-S-W-E
+     * The shared array of all faces, in D-U-N-S-W-E order.
+     * <p>
+     * {@link #values()} has to clone its backing array on every call so callers cannot mutate the
+     * enum constants. On paths that iterate the faces of every block they touch - redstone
+     * propagation above all - that clone is pure garbage. This returns the array itself instead.
+     * <p>
+     * <b>Callers must not modify the returned array.</b> Use {@link #values()} if the array will
+     * escape or be written to.
+     */
+    @ApiStatus.Internal
+    public static BlockFace[] getValues() {
+        return VALUES;
+    }
+
+    /**
+     * Get a BlockFace by its index (0-5). The order is D-U-N-S-W-E
      *
      * @param index BlockFace index
      * @return block face
@@ -111,7 +127,7 @@ public enum BlockFace {
     }
 
     /**
-     * Get a BlockFace by it's horizontal index (0-3). The order is S-W-N-E
+     * Get a BlockFace by its horizontal index (0-3). The order is S-W-N-E
      *
      * @param index BlockFace index
      * @return block face

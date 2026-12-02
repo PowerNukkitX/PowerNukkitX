@@ -1,5 +1,7 @@
 package org.powernukkitx.block;
 
+import org.powernukkitx.block.definition.BlockDefinition;
+
 import org.powernukkitx.Player;
 import org.powernukkitx.block.property.type.BooleanPropertyType;
 import org.powernukkitx.item.Item;
@@ -24,6 +26,13 @@ import static org.powernukkitx.block.property.CommonBlockProperties.CONNECTION_W
 public class BlockChorusPlant extends BlockTransparent implements StateDeriving {
     public static final BlockProperties PROPERTIES = new BlockProperties(CHORUS_PLANT, CONNECTION_DOWN, CONNECTION_EAST,
         CONNECTION_NORTH, CONNECTION_SOUTH, CONNECTION_UP, CONNECTION_WEST);
+    public static final BlockDefinition DEFINITION = TRANSPARENT.toBuilder()
+            .hardness(0.4f)
+            .resistance(0.4f)
+            .toolType(ItemTool.TYPE_AXE)
+            .breaksWhenMoved(true)
+            .sticksToPiston(false)
+            .build();
 
     @Override
     @NotNull public BlockProperties getProperties() {
@@ -31,31 +40,16 @@ public class BlockChorusPlant extends BlockTransparent implements StateDeriving 
     }
 
     public BlockChorusPlant() {
-        super(PROPERTIES.getDefaultState());
+        this(PROPERTIES.getDefaultState());
     }
 
     public BlockChorusPlant(BlockState blockState) {
-        super(blockState);
+        super(blockState, DEFINITION);
     }
 
     @Override
     public String getName() {
         return "Chorus Plant";
-    }
-
-    @Override
-    public double getHardness() {
-        return 0.4;
-    }
-
-    @Override
-    public double getResistance() {
-        return 0.4;
-    }
-
-    @Override
-    public int getToolType() {
-        return ItemTool.TYPE_AXE;
     }
 
     private boolean isPositionValid() {
@@ -168,16 +162,6 @@ public class BlockChorusPlant extends BlockTransparent implements StateDeriving 
     @Override
     public Item[] getDrops(Item item) {
         return ThreadLocalRandom.current().nextBoolean() ? new Item[]{ Item.get(ItemID.CHORUS_FRUIT, 0, 1) } : Item.EMPTY_ARRAY;
-    }
-
-    @Override
-    public boolean breaksWhenMoved() {
-        return true;
-    }
-
-    @Override
-    public  boolean sticksToPiston() {
-        return false;
     }
 
 }

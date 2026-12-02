@@ -30,7 +30,8 @@ public enum LegacyServerPropertiesKeys {
     FORCE_RESOURCES("force-resources"),
     FORCE_RESOURCES_ALLOW_CLIENT_PACKS("force-resources-allow-client-packs"),
     XBOX_AUTH("xbox-auth"),
-    CHECK_LOGIN_TIME("check-login-time");
+    CHECK_LOGIN_TIME("check-login-time"),
+    NETWORK_ENCRYPTION("network-encryption");
 
     private final String key;
 

@@ -18,6 +18,7 @@ public class PacketHandlerRegistry {
     static {
         register(RequestNetworkSettingsPacket.class, new RequestNetworkSettingsHandler());
         register(LoginPacket.class, new LoginHandler());
+        register(ClientToServerHandshakePacket.class, new ClientToServerHandshakeHandler());
         register(ResourcePackClientResponsePacket.class, new ResourcePackClientResponseHandler());
         register(ResourcePackChunkRequestPacket.class, new ResourcePackChunkRequestHandler());
         register(RequestChunkRadiusPacket.class, new RequestChunkRadiusHandler());
@@ -54,6 +55,8 @@ public class PacketHandlerRegistry {
         register(RespawnPacket.class, new RespawnHandler());
         register(ServerSettingsRequestPacket.class, new ServerSettingsRequestHandler());
         register(ServerboundDiagnosticsPacket.class, new ServerboundDiagnosticsHandler());
+        register(ServerboundDataStorePacket.class, new ServerboundDataStoreHandler());
+        register(ServerboundDataDrivenScreenClosedPacket.class, new ServerboundDataDrivenScreenClosedHandler());
         register(SetDifficultyPacket.class, new SetDifficultyHandler());
         register(SetPlayerGameTypePacket.class, new SetPlayerGameTypeHandler());
         register(SettingsCommandPacket.class, new SettingsCommandHandler());
@@ -63,6 +66,9 @@ public class PacketHandlerRegistry {
         register(TextPacket.class, new TextHandler());
         register(TickSyncPacket.class, new TickSyncHandler());
         register(NetworkStackLatencyPacket.class, new NetworkStackLatencyHandler());
+        register(ClientCacheStatusPacket.class, new ClientCacheStatusHandler());
+        register(ClientCacheBlobStatusPacket.class, new ClientCacheBlobStatusHandler());
+        register(SubChunkRequestPacket.class, new SubChunkRequestHandler());
     }
 
     private void register(Class<? extends BedrockPacket> clazz, PacketHandler packetHandler) {

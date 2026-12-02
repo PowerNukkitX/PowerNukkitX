@@ -17,9 +17,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.cloudburstmc.netty.channel.nethernet.NetherNetChannelFactory;
 import org.cloudburstmc.netty.channel.nethernet.config.NetherChannelOption;
 import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetHTTPServerSignaling;
-import org.cloudburstmc.netty.channel.nethernet.signaling.PongData;
 import org.cloudburstmc.netty.channel.nethernet.signaling.IceServerInfo;
 import org.cloudburstmc.netty.channel.nethernet.signaling.JoinRefusal;
+import org.cloudburstmc.netty.channel.nethernet.signaling.PongData;
+import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetSignaling;
 import org.cloudburstmc.netty.util.nethernet.IpRangeSet;
 import org.cloudburstmc.netty.util.nethernet.NetherNetLogging;
 import org.cloudburstmc.netty.util.nethernet.OperatorIdentity;
@@ -28,6 +29,7 @@ import org.cloudburstmc.netty.util.nethernet.TrustedProxies;
 import org.cloudburstmc.protocol.bedrock.BedrockPong;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
+import org.cloudburstmc.protocol.bedrock.netty.codec.batch.BedrockBatchEncoder;
 import org.cloudburstmc.protocol.bedrock.netty.codec.packet.BedrockPacketCodec;
 import org.jetbrains.annotations.Nullable;
 import org.powernukkitx.Player;
@@ -53,9 +55,9 @@ import oshi.SystemInfo;
 import oshi.hardware.NetworkIF;
 import tel.schich.libdatachannel.LibDataChannelArchDetect;
 
+import java.net.URI;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.URI;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedList;
@@ -97,7 +99,7 @@ public class Network implements NetworkInterface, SignalingService {
     private NetworkState state = NetworkState.STARTING;
 
     public Network(Server server) {
-        this(server, Runtime.getRuntime().availableProcessors(), new ThreadFactoryBuilder().setNameFormat("Netty Server IO #%d").build());
+        this(server, Utils.backgroundPoolThreads(server.isLevelThreadMode()), new ThreadFactoryBuilder().setNameFormat("Netty Server IO #%d").build());
     }
 
     @SuppressWarnings("deprecation")
@@ -150,7 +152,7 @@ public class Network implements NetworkInterface, SignalingService {
         // Query keeps the UDP side of the listener port, so ICE can only have it when query is off
         final boolean iceOnListenerPort = icePort <= 0 && !queryEnabled;
         if (mode.binds() && icePort <= 0 && !iceOnListenerPort) {
-            log.warn("Query holds udp/{}, so NetherNet media falls back to an ephemeral port per peer. "
+            log.debug("Query holds udp/{}, so NetherNet media falls back to an ephemeral port per peer. "
                 + "Set network-settings.nethernet.udpPort to give it a fixed one", bindAddress.getPort());
         }
 
@@ -193,10 +195,10 @@ public class Network implements NetworkInterface, SignalingService {
                 .channel();
 
             if (mode.builtin()) {
-                log.info("NetherNet signalling listening on tcp/{}{}", signalingAddress.getPort(),
+                log.debug("NetherNet signalling listening on tcp/{}{}", signalingAddress.getPort(),
                     icePort > 0 ? ", with WebRTC on udp/" + icePort : "");
             } else {
-                log.info("NetherNet is bound but serves no endpoint, offers must arrive through the signalling API");
+                log.debug("NetherNet is bound but serves no endpoint, offers must arrive through the signalling API");
             }
         } else {
             this.signaling = null;
@@ -276,7 +278,7 @@ public class Network implements NetworkInterface, SignalingService {
                                                   boolean iceOnListenerPort, boolean serveHttp) {
         try {
             OperatorIdentity identity = ServerIdentityProvider.identity(this.server);
-            log.info("NetherNet identifies this operator to players as {}", ServerIdentityProvider.domain(this.server));
+            log.debug("NetherNet identifies this operator to players as {}", ServerIdentityProvider.domain(this.server));
 
             IpRangeSet trustedProxies = TrustedProxies.parse(settings.trustedProxies());
             // ok so STUN asks from the ICE port, without a fixed one there is nothing to discover
@@ -333,6 +335,18 @@ public class Network implements NetworkInterface, SignalingService {
             "badPacketHandler",
             new BadPacketHandler(session)
         );
+        session.getPeer().getChannel().pipeline().addAfter(
+            BedrockPacketCodec.NAME,
+            SharedPacketEncoder.NAME,
+            new SharedPacketEncoder()
+        );
+        if (session.getPeer().getChannel().pipeline().get(BedrockBatchEncoder.NAME) != null) {
+            session.getPeer().getChannel().pipeline().replace(
+                BedrockBatchEncoder.NAME,
+                BedrockBatchEncoder.NAME,
+                new FlatBatchEncoder()
+            );
+        }
 
         final InetSocketAddress address = (InetSocketAddress) session.getSocketAddress();
         if (this.getState() == NetworkState.STARTING || this.getState() == NetworkState.STOPPING) {
@@ -344,15 +358,19 @@ public class Network implements NetworkInterface, SignalingService {
         }
 
         session.setCodec(NetworkConstants.CODEC);
-        session.setPacketHandler(new NetworkPacketHandler(this.server,
-            new PlayerSessionHolder(
-                session,
-                this.server.getSettings().networkSettings().rateLimitSettings()
-            )
-        ));
+        final NetworkSettings networkSettings = this.server.getSettings().networkSettings();
+        final PlayerSessionHolder holder = new PlayerSessionHolder(session, networkSettings.rateLimitSettings());
+        session.setPacketHandler(new NetworkPacketHandler(this.server, holder));
+        holder.startLoginDeadline(networkSettings.loginTimeoutSeconds());
         final Channel sessionChannel = session.getPeer().getChannel();
         this.sessionMap.put(address, session);
+        if (this.botnetDetector != null) {
+            this.botnetDetector.registerSession(address);
+        }
         sessionChannel.closeFuture().addListener(future -> {
+            if (this.botnetDetector != null) {
+                this.botnetDetector.unregisterSession(address);
+            }
             if (!this.sessionMap.remove(address, session)) {
                 this.sessionMap.values().remove(session);
             }
@@ -385,7 +403,7 @@ public class Network implements NetworkInterface, SignalingService {
             return List.of();
         }
         if (!fixedIcePort) {
-            log.warn("NetherNet STUN discovery is off, as ICE has no fixed UDP port to ask from. "
+            log.debug("NetherNet STUN discovery is off, as ICE has no fixed UDP port to ask from. "
                 + "Set network-settings.nethernet.udpPort to enable it");
             return List.of();
         }
@@ -495,6 +513,11 @@ public class Network implements NetworkInterface, SignalingService {
         return -1;
     }
 
+    @Override
+    public NetworkPressure getNetworkPressure(Player player) {
+        return NetworkPressure.UNKNOWN;
+    }
+
     /**
      * Block an address forever.
      *
@@ -558,8 +581,19 @@ public class Network implements NetworkInterface, SignalingService {
      * whether the address is blocked
      */
     public boolean isAddressBlocked(InetSocketAddress address) {
-        LocalDateTime until = this.blockIpMap.get(address.getAddress());
-        return until != null && LocalDateTime.now().isBefore(until);
+        InetAddress inetAddress = address.getAddress();
+        if (inetAddress == null) {
+            return false;
+        }
+        LocalDateTime until = this.blockIpMap.get(inetAddress);
+        if (until == null) {
+            return false;
+        }
+        if (LocalDateTime.now().isBefore(until)) {
+            return true;
+        }
+        this.blockIpMap.remove(inetAddress, until);
+        return false;
     }
 
     /**
@@ -573,9 +607,9 @@ public class Network implements NetworkInterface, SignalingService {
                     report, bns.autoBlock(), bns.autoBlockDurationSeconds());
                 server.getPluginManager().callEvent(event);
                 if (event.isAutoBlock()) {
-                    int durationMs = event.getBlockDurationSeconds() * 1000;
+                    long durationMs = Math.min((long) event.getBlockDurationSeconds() * 1000L, Integer.MAX_VALUE);
                     for (var ip : event.getSuspiciousAddresses()) {
-                        blockAddress(ip, durationMs);
+                        blockAddress(ip, (int) durationMs);
                     }
                 }
             });

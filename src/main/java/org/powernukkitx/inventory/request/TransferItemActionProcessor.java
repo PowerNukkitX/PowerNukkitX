@@ -63,7 +63,7 @@ public abstract class TransferItemActionProcessor<T extends TransferItemStackReq
                 sourItem = sourItem.clone().autoAssignStackNetworkId();
                 if (sourItem instanceof INBT inbt) {
                     inbt.onChange(destination);
-                    Server.getInstance().getScheduler().scheduleTask(() -> destination.sendSlot(destinationSlot, player)); //sending the player the slot
+                    sendSlotAfterResponse(destination, destinationSlot, player);
                 }
                 destination.setItem(destinationSlot, sourItem, false);
                 return context.success(List.of(new ItemStackResponseContainerInfo(
@@ -92,7 +92,9 @@ public abstract class TransferItemActionProcessor<T extends TransferItemStackReq
             log.warn("mismatch destination stack network id!");
             return context.error();
         }
-        if (destItem.getCount() + count > destItem.getMaxStackSize()) {
+        // An empty destination slot holds air, whose stack size says nothing about what is going in.
+        int maxStackSize = Math.min(destItem.isNull() ? sourItem.getMaxStackSize() : destItem.getMaxStackSize(), destination.getMaxStackSize());
+        if (destItem.getCount() + count > maxStackSize) {
             log.warn("destination stack size bigger than the max stack size!");
             return context.error();
         }
@@ -112,6 +114,9 @@ public abstract class TransferItemActionProcessor<T extends TransferItemStackReq
             } else {
                 if (source instanceof CreativeOutputInventory) {
                     sourItem = sourItem.clone().autoAssignStackNetworkId();
+                    if (sourItem instanceof INBT) {
+                        sendSlotAfterResponse(destination, destinationSlot, player);
+                    }
                 }
                 newDest = sourItem;
             }
@@ -196,5 +201,13 @@ public abstract class TransferItemActionProcessor<T extends TransferItemStackReq
                     action.getSource().getFullContainerName()
                 ), destItemStackResponseSlot));
         }
+    }
+
+    /**
+     * Sends the slot once the request is answered, because the response makes the client keep the NBT it
+     * predicted for a created item.
+     */
+    private static void sendSlotAfterResponse(Inventory inventory, int slot, Player player) {
+        Server.getInstance().getScheduler().scheduleTask(() -> inventory.sendSlot(slot, player));
     }
 }

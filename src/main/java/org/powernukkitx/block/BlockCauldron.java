@@ -1,5 +1,9 @@
 package org.powernukkitx.block;
 
+import org.powernukkitx.item.ItemTool;
+
+import org.powernukkitx.block.definition.BlockDefinition;
+
 import org.powernukkitx.Player;
 import org.powernukkitx.Server;
 import org.powernukkitx.block.property.enums.CauldronLiquid;
@@ -13,6 +17,7 @@ import org.powernukkitx.event.entity.EntityDamageEvent;
 import org.powernukkitx.event.player.PlayerBucketEmptyEvent;
 import org.powernukkitx.event.player.PlayerBucketFillEvent;
 import org.powernukkitx.item.*;
+import org.powernukkitx.item.customitem.ItemDataDriven;
 import org.powernukkitx.level.Sound;
 import org.powernukkitx.level.particle.SmokeParticle;
 import org.powernukkitx.level.vibration.VibrationEvent;
@@ -37,6 +42,17 @@ import static org.powernukkitx.block.property.CommonBlockProperties.FILL_LEVEL;
 public class BlockCauldron extends BlockSolid implements BlockEntityHolder<BlockEntityCauldron> {
 
     public static final BlockProperties PROPERTIES = new BlockProperties(CAULDRON, CAULDRON_LIQUID, FILL_LEVEL);
+    public static final BlockDefinition DEFINITION = SOLID.toBuilder()
+            .hardness(2)
+            .resistance(10)
+            .toolType(ItemTool.TYPE_PICKAXE)
+            .toolTier(ItemTool.TIER_WOODEN)
+            .canBeActivated(true)
+            .canHarvestWithHand(false)
+            .isTransparent(true)
+            .hasEntityCollision(true)
+            .hasComparatorInputOverride(true)
+            .build();
 
     @Override
     @NotNull
@@ -45,11 +61,11 @@ public class BlockCauldron extends BlockSolid implements BlockEntityHolder<Block
     }
 
     public BlockCauldron() {
-        super(PROPERTIES.getDefaultState());
+        this(PROPERTIES.getDefaultState());
     }
 
     public BlockCauldron(BlockState blockstate) {
-        super(blockstate);
+        super(blockstate, DEFINITION);
     }
 
     @Override
@@ -67,26 +83,6 @@ public class BlockCauldron extends BlockSolid implements BlockEntityHolder<Block
     @Override
     public String getName() {
         return getCauldronLiquid() == CauldronLiquid.LAVA ? "Lava Cauldron" : "Cauldron Block";
-    }
-
-    @Override
-    public double getResistance() {
-        return 10;
-    }
-
-    @Override
-    public double getHardness() {
-        return 2;
-    }
-
-    @Override
-    public int getToolType() {
-        return ItemTool.TYPE_PICKAXE;
-    }
-
-    @Override
-    public boolean canBeActivated() {
-        return true;
     }
 
     public boolean isFull() {
@@ -233,7 +229,11 @@ public class BlockCauldron extends BlockSolid implements BlockEntityHolder<Block
                     );
                     cauldron.setCustomColor(mixed);
                 }
-                this.level.addSound(this.add(0.5, 0.5, 0.5), Sound.CAULDRON_ADDDYE);
+                this.level.addLevelEvent(
+                        this.add(0.5, 0.375 + getFillLevel() * 0.125, 0.5),
+                        LevelEvent.CAULDRON_ADD_DYE,
+                        cauldron.getCustomColor().getRGB() << 8 >> 8
+                );
 
                 break;
             case ItemID.WOLF_ARMOR:
@@ -242,37 +242,7 @@ public class BlockCauldron extends BlockSolid implements BlockEntityHolder<Block
             case ItemID.LEATHER_LEGGINGS:
             case ItemID.LEATHER_BOOTS:
             case ItemID.LEATHER_HORSE_ARMOR:
-                if (isEmpty() || cauldron.hasPotion()) {
-                    break;
-                }
-
-                if (cauldron.isCustomColor()) {
-                    CompoundTag compoundTag = item.hasNbt() ? item.getNbt().copy() : new CompoundTag();
-                    compoundTag.putInt("customColor", cauldron.getCustomColor().getRGB());
-                    item.setNbt(compoundTag);
-                    player.getInventory().setItemInMainHand(item);
-                    setFillLevel(NukkitMath.clamp(getFillLevel() - 2, FILL_LEVEL.getMin(), FILL_LEVEL.getMax()), player);
-                    this.level.setBlock(this, this, true, true);
-                    this.level.addSound(add(0.5, 0.5, 0.5), Sound.CAULDRON_DYEARMOR);
-                } else {
-                    if (!item.hasNbt()) {
-                        break;
-                    }
-
-                    CompoundTag compoundTag = item.getNbt();
-                    if (!compoundTag.contains("customColor")) {
-                        break;
-                    }
-
-                    compoundTag.remove("customColor");
-                    item.setNbt(compoundTag);
-                    player.getInventory().setItemInMainHand(item);
-
-                    setFillLevel(NukkitMath.clamp(getFillLevel() - 2, FILL_LEVEL.getMin(), FILL_LEVEL.getMax()), player);
-                    this.level.setBlock(this, this, true, true);
-                    this.getLevel().addSound(this.add(0.5, 1, 0.5), Sound.CAULDRON_TAKEWATER);
-                }
-
+                dyeOrWash(item, player, cauldron);
                 break;
             case ItemID.POTION:
             case ItemID.SPLASH_POTION:
@@ -402,7 +372,13 @@ public class BlockCauldron extends BlockSolid implements BlockEntityHolder<Block
                         );
                         cauldron.setCustomColor(mixed);
                     }
-                    this.level.addSound(this.add(0.5, 0.5, 0.5), Sound.CAULDRON_ADDDYE);
+                    this.level.addLevelEvent(
+                            this.add(0.5, 0.375 + getFillLevel() * 0.125, 0.5),
+                            LevelEvent.CAULDRON_ADD_DYE,
+                            cauldron.getCustomColor().getRGB() << 8 >> 8
+                    );
+                } else if (item instanceof ItemDataDriven dataDriven && dataDriven.isDyeable()) {
+                    dyeOrWash(item, player, cauldron);
                 } else {
                     return true;
                 }
@@ -410,6 +386,42 @@ public class BlockCauldron extends BlockSolid implements BlockEntityHolder<Block
 
         this.level.updateComparatorOutputLevel(this);
         return true;
+    }
+
+    /**
+     * Dyes a dyeable item in coloured water, or washes its colour off in plain water.
+     */
+    private void dyeOrWash(Item item, Player player, BlockEntityCauldron cauldron) {
+        if (isEmpty() || cauldron.hasPotion()) {
+            return;
+        }
+
+        if (cauldron.isCustomColor()) {
+            CompoundTag compoundTag = item.hasNbt() ? item.getNbt().copy() : new CompoundTag();
+            compoundTag.putInt("customColor", cauldron.getCustomColor().getRGB());
+            item.setNbt(compoundTag);
+            player.getInventory().setItemInMainHand(item);
+            setFillLevel(NukkitMath.clamp(getFillLevel() - 2, FILL_LEVEL.getMin(), FILL_LEVEL.getMax()), player);
+            this.level.setBlock(this, this, true, true);
+            this.level.addSound(add(0.5, 0.5, 0.5), Sound.CAULDRON_DYEARMOR);
+        } else {
+            if (!item.hasNbt()) {
+                return;
+            }
+
+            CompoundTag compoundTag = item.getNbt();
+            if (!compoundTag.contains("customColor")) {
+                return;
+            }
+
+            compoundTag.remove("customColor");
+            item.setNbt(compoundTag);
+            player.getInventory().setItemInMainHand(item);
+
+            setFillLevel(NukkitMath.clamp(getFillLevel() - 2, FILL_LEVEL.getMin(), FILL_LEVEL.getMax()), player);
+            this.level.setBlock(this, this, true, true);
+            this.getLevel().addSound(this.add(0.5, 1, 0.5), Sound.CAULDRON_TAKEWATER);
+        }
     }
 
     public boolean onLavaActivate(@NotNull Item item, Player player, BlockFace blockFace, float fx, float fy, float fz) {
@@ -549,35 +561,17 @@ public class BlockCauldron extends BlockSolid implements BlockEntityHolder<Block
     }
 
     @Override
-    public int getToolTier() {
-        return ItemTool.TIER_WOODEN;
-    }
-
-    @Override
-    public boolean hasComparatorInputOverride() {
-        return true;
-    }
-
-    @Override
     public int getComparatorInputOverride() {
         return getFillLevel();
     }
 
-    @Override
-    public boolean canHarvestWithHand() {
-        return false;
-    }
-
+    
     @Override
     public boolean isSolid(BlockFace side) {
         return false;
     }
 
-    @Override
-    public boolean isTransparent() {
-        return true;
-    }
-
+    
     @Override
     public int getLightFilter() {
         return 3;
@@ -588,11 +582,7 @@ public class BlockCauldron extends BlockSolid implements BlockEntityHolder<Block
         return getCauldronLiquid() == CauldronLiquid.LAVA ? 15 : 0;
     }
 
-    @Override
-    public boolean hasEntityCollision() {
-        return true;
-    }
-
+    
     @Override
     protected AxisAlignedBB recalculateCollisionBoundingBox() {
         return shrink(0.3, 0.3, 0.3);

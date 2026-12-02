@@ -235,16 +235,22 @@ public class BlockEntityHopper extends BlockEntitySpawnable implements BlockEnti
             return false;
         }
 
+        if (!this.isValid()) return true;
+
         Block blockSide = this.getSide(BlockFace.UP).getTickCachedLevelBlock();
         BlockEntity blockEntity = this.level.getBlockEntity(temporalVector.setComponentsAdding(this, BlockFace.UP));
 
-        if (this.getLocation().getLevel() == null) return true;
-
         boolean changed = pushItems() || pushItemsIntoMinecart();
 
-        HopperSearchItemEvent event = new HopperSearchItemEvent(this, false);
-        this.server.getPluginManager().callEvent(event);
-        if (!event.isCancelled()) {
+        // Every hopper fired this event on every tick it was off cooldown, allocating it even with
+        // no listener registered. Hoppers are numerous and tick constantly.
+        boolean searchCancelled = false;
+        if (!HopperSearchItemEvent.getHandlers().isEmpty()) {
+            HopperSearchItemEvent event = new HopperSearchItemEvent(this, false);
+            this.server.getPluginManager().callEvent(event);
+            searchCancelled = event.isCancelled();
+        }
+        if (!searchCancelled) {
             if (blockEntity instanceof InventoryHolder || blockSide instanceof BlockComposter) {
                 changed = pullItems(this, this) || changed;
             } else {
@@ -581,7 +587,7 @@ public class BlockEntityHopper extends BlockEntitySpawnable implements BlockEnti
 
     @Override
     public CompoundTag getSpawnCompound() {
-        CompoundTag c = super.getSpawnCompound().putBoolean("isMovable", this.isMovable());
+        CompoundTag c = super.getSpawnCompound();
 
         if (this.hasName()) {
             c.put("CustomName", this.nbt.get("CustomName").copy());

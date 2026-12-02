@@ -3,8 +3,7 @@ package org.powernukkitx.entity.mob;
 import org.powernukkitx.Player;
 import org.powernukkitx.entity.EntitySmite;
 import org.powernukkitx.entity.EntityWalkable;
-import org.powernukkitx.entity.ai.behavior.Behavior;
-import org.powernukkitx.entity.ai.behaviorgroup.BehaviorGroup;
+import org.powernukkitx.entity.ai.EntityAI;
 import org.powernukkitx.entity.ai.behaviorgroup.IBehaviorGroup;
 import org.powernukkitx.entity.ai.controller.LookController;
 import org.powernukkitx.entity.ai.controller.WalkController;
@@ -16,6 +15,7 @@ import org.powernukkitx.entity.ai.executor.PlaySoundExecutor;
 import org.powernukkitx.entity.ai.memory.CoreMemoryTypes;
 import org.powernukkitx.entity.ai.route.finder.impl.SimpleFlatAStarRouteFinder;
 import org.powernukkitx.entity.ai.route.posevaluator.WalkingPosEvaluator;
+import org.powernukkitx.entity.ai.sensor.ISensor;
 import org.powernukkitx.entity.ai.sensor.NearestEntitySensor;
 import org.powernukkitx.entity.ai.sensor.NearestPlayerSensor;
 import org.powernukkitx.entity.components.HealthComponent;
@@ -57,8 +57,13 @@ public class EntitySkeleton extends EntityMob implements EntityWalkable, EntityS
     protected void initEntity() {
         super.initEntity();
         if (getItemInHand().isNull()) {
-            setItemInHand(Item.get(ItemID.BOW));
+            setItemInHand(enchantGear(Item.get(ItemID.BOW), 0.1f));
         }
+    }
+
+    @Override
+    protected void equipOnSpawn() {
+        equipArmorSet(3, 3, 0.1087f);
     }
 
     @Override
@@ -107,27 +112,28 @@ public class EntitySkeleton extends EntityMob implements EntityWalkable, EntityS
         }
 
         for (Item equipped : this.getEquipmentInventory().getContents().values()) {
-            if (!equipped.isNull() && !equipped.hasEnchantment(Enchantment.ID_VANISHING_CURSE)) {
-                if (equipped.isBow()) {
-                    int chance = 85 + looting * 10;
-                    if (Utils.rand(0, 999) < chance) {
-                        Item drop = equipped.clone();
-                        drop.setDamage(Utils.rand(193, 384));
-                        drops.add(drop);
-                    }
-                } else {
-                    drops.add(equipped.clone());
-                }
-            }
+            addEquipmentDrop(drops, equipped, looting);
         }
 
         for (Item armor : this.getArmorInventory().getContents().values()) {
-            if (!armor.isNull() && !armor.hasEnchantment(Enchantment.ID_VANISHING_CURSE)) {
-                drops.add(armor.clone());
-            }
+            addEquipmentDrop(drops, armor, looting);
         }
 
         return drops.toArray(Item.EMPTY_ARRAY);
+    }
+
+    private void addEquipmentDrop(List<Item> drops, Item item, int looting) {
+        if (item.isNull() || item.hasEnchantment(Enchantment.ID_VANISHING_CURSE)) {
+            return;
+        }
+        if (Utils.rand(0, 99) >= (25 + looting * 5)) {
+            return;
+        }
+        Item drop = item.clone();
+        if (drop.isBow()) {
+            drop.setDamage(Utils.rand(193, 384));
+        }
+        drops.add(drop);
     }
 
     @Override
@@ -164,17 +170,19 @@ public class EntitySkeleton extends EntityMob implements EntityWalkable, EntityS
 
     @Override
     protected IBehaviorGroup requireBehaviorGroup() {
-        return BehaviorGroup.builder(this)
-                .behaviors(
-                        new Behavior(new PlaySoundExecutor(Sound.MOB_SKELETON_SAY), new RandomSoundEvaluator(), 5, 1),
-                        new Behavior(new BowShootExecutor(this::getItemInHand, CoreMemoryTypes.ATTACK_TARGET, 0.3f, 15, true, 30, 20), new EntityCheckEvaluator(CoreMemoryTypes.ATTACK_TARGET), 4, 1),
-                        new Behavior(new BowShootExecutor(this::getItemInHand, CoreMemoryTypes.NEAREST_GOLEM, 0.3f, 15, true, 30, 20), new EntityCheckEvaluator(CoreMemoryTypes.NEAREST_GOLEM), 3, 1),
-                        new Behavior(new BowShootExecutor(this::getItemInHand, CoreMemoryTypes.NEAREST_PLAYER, 0.3f, 15, true, 30, 20), new EntityCheckEvaluator(CoreMemoryTypes.NEAREST_PLAYER), 2, 1),
-                        new Behavior(new FlatRandomRoamExecutor(0.3f, 12, 100, false, -1, true, 10), none(), 1, 1)
-                )
+        return EntityAI.of(this)
+                .behavior(new PlaySoundExecutor(Sound.MOB_SKELETON_SAY))
+                        .when(new RandomSoundEvaluator())
+                .behavior(new BowShootExecutor(this::getItemInHand, CoreMemoryTypes.ATTACK_TARGET, 0.3f, 15, true, 30, 20))
+                        .when(new EntityCheckEvaluator(CoreMemoryTypes.ATTACK_TARGET))
+                .behavior(new BowShootExecutor(this::getItemInHand, CoreMemoryTypes.NEAREST_GOLEM, 0.3f, 15, true, 30, 20))
+                        .when(new EntityCheckEvaluator(CoreMemoryTypes.NEAREST_GOLEM))
+                .behavior(new BowShootExecutor(this::getItemInHand, CoreMemoryTypes.NEAREST_PLAYER, 0.3f, 15, true, 30, 20))
+                        .when(new EntityCheckEvaluator(CoreMemoryTypes.NEAREST_PLAYER))
+                .behavior(new FlatRandomRoamExecutor(0.3f, 12, 100, false, -1, true, 10))
                 .sensors(
                         new NearestPlayerSensor(16, 0, 20),
-                        new NearestEntitySensor(EntityGolem.class, CoreMemoryTypes.NEAREST_GOLEM, 42, 0)
+                        new NearestEntitySensor(EntityGolem.class, CoreMemoryTypes.NEAREST_GOLEM, 42, 0, ISensor.DEFAULT_TARGETING_PERIOD)
                 )
                 .controllers(new WalkController(), new LookController(true, true))
                 .routeFinder(new SimpleFlatAStarRouteFinder(new WalkingPosEvaluator(), this))

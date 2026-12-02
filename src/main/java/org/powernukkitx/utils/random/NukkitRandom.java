@@ -1,6 +1,5 @@
 package org.powernukkitx.utils.random;
 
-import org.apache.commons.rng.RestorableUniformRandomProvider;
 import org.apache.commons.rng.sampling.distribution.ContinuousSampler;
 import org.apache.commons.rng.sampling.distribution.GaussianSampler;
 import org.apache.commons.rng.sampling.distribution.ZigguratSampler;
@@ -13,8 +12,8 @@ import org.apache.commons.rng.simple.RandomSource;
 public class NukkitRandom implements RandomSourceProvider {
 
     long seeds;
-    RestorableUniformRandomProvider provider;
-    final ContinuousSampler sampler;
+    ReseedableMersenneTwister provider;
+    ContinuousSampler sampler;
 
     public NukkitRandom() {
         this(System.currentTimeMillis());
@@ -22,14 +21,16 @@ public class NukkitRandom implements RandomSourceProvider {
 
     public NukkitRandom(long seeds) {
         setSeed(seeds);
-        sampler = GaussianSampler.of(ZigguratSampler.NormalizedGaussian.of(RandomSource.ISAAC.create()),
-                0, 0.33333);
     }
 
     @Override
     public NukkitRandom setSeed(long seed) {
         this.seeds = seed;
-        provider = RandomSource.MT.create(seeds);
+        if (provider == null) {
+            provider = new ReseedableMersenneTwister(seed);
+        } else {
+            provider.reseed(seed);
+        }
         return this;
     }
 
@@ -49,6 +50,11 @@ public class NukkitRandom implements RandomSourceProvider {
 
     public int nextBoundedInt(int bound) {
         return nextInt(bound);
+    }
+
+    @Override
+    public int nextExclusiveInt(int bound) {
+        return provider.nextInt(bound);
     }
 
     @Override
@@ -73,6 +79,7 @@ public class NukkitRandom implements RandomSourceProvider {
 
     @Override
     public double nextGaussian() {
+        if(sampler == null) sampler = GaussianSampler.of(ZigguratSampler.NormalizedGaussian.of(RandomSource.ISAAC.create()), 0, 0.33333);
         double sample = sampler.sample();
         return Math.min(1, Math.max(sample, -1));
     }

@@ -2,6 +2,7 @@ package org.powernukkitx.level.generator.biome;
 
 import org.powernukkitx.level.Level;
 import org.powernukkitx.level.generator.biome.result.OverworldBiomeResult;
+import org.powernukkitx.level.generator.densityfunction.DensityCommon;
 import org.powernukkitx.level.generator.densityfunction.DensityFunction;
 import org.powernukkitx.level.generator.holder.NormalObjectHolder;
 import org.powernukkitx.utils.random.NukkitRandom;
@@ -22,6 +23,7 @@ public class OverworldBiomePicker extends BiomePicker<OverworldBiomeResult> {
     public static final int CONTINENT_FAR_INLAND = 6;
 
     private final Level level;
+    private final ThreadLocal<SampleContext> sampleContext = ThreadLocal.withInitial(SampleContext::new);
 
     public OverworldBiomePicker(Level level) {
         super(new NukkitRandom(level.getSeed()));
@@ -30,30 +32,41 @@ public class OverworldBiomePicker extends BiomePicker<OverworldBiomeResult> {
 
     @Override
     public OverworldBiomeResult pick(int x, int y, int z) {
-        return pick(x, y, z, new DensityFunction.SinglePointContext(x, y, z));
+        SampleContext sample = sampleContext.get();
+        sample.clear();
+        try {
+            return pick(x, y, z, sample.point.set(x, y, z));
+        } finally {
+            sample.clear();
+        }
     }
 
     public OverworldBiomeResult pick(int x, int y, int z, DensityFunction.FunctionContext point) {
-        return pickRaw(x, y, z, point).correct(y - level.getHeightMap(x, z));
+        return pickRaw(x, y, z, point).correct(y - level.getHeightMap(x, z) + 1);
     }
 
     public OverworldBiomeResult pickRaw(int x, int y, int z) {
-        return pickRaw(x, y, z, new DensityFunction.SinglePointContext(x, y, z));
+        SampleContext sample = sampleContext.get();
+        sample.clear();
+        try {
+            return pickRaw(x, y, z, sample.point.set(x, y, z));
+        } finally {
+            sample.clear();
+        }
     }
 
     public OverworldBiomeResult pickRaw(int x, int y, int z, DensityFunction.FunctionContext point) {
         NormalObjectHolder.TerrainHolder density = ((NormalObjectHolder) level.getGeneratorObjectHolder()).getTerrainHolder();
-        NormalObjectHolder.BiomeHolder noises = ((NormalObjectHolder) level.getGeneratorObjectHolder()).getBiomeHolder();
         //Those values are 2D
         float continental = (float) density.getContinents().compute(point);
-        float temperature = noises.getTemperatureNoise().getValue(x, SEA_LEVEL, z);
-        float humidity = noises.getHumidityNoise().getValue(x, SEA_LEVEL, z);
+        float temperature = (float) density.getTemperature().compute(point);
+        float humidity = (float) density.getHumidity().compute(point);
         float erosion = (float) density.getErosion().compute(point);
         float weirdness = (float) density.getRidges().compute(point);
         float pv = -3 * (-(1/3f) + Math.abs(-(2/3f) + Math.abs(weirdness)));
 
         int continentalLevel = continental < -1.05f ? 0 : (continental < -0.455f ? 1 : (continental < -0.19 ? 2 : (continental < -0.11 ? 3 : (continental < 0.03 ? 4 : (continental < 0.3 ? 5 : 6)))));
-        int temperatureLevel = temperature < -0.45f ? 0 : (temperature < -0.15f ? 1 : (temperature < 0.3f ? 2 : (temperature < 0.55f ? 3 : 4)));
+        int temperatureLevel = temperature < -0.45f ? 0 : (temperature < -0.15f ? 1 : (temperature < 0.2f ? 2 : (temperature < 0.55f ? 3 : 4)));
         int humidityLevel = humidity < -0.35f ? 0 : (humidity < -0.1f ? 1 : (humidity < 0.1f ? 2 : (humidity < 0.3f ? 3 : 4)));
         int erosionLevel = erosion < -0.78f ? 0 : (erosion < -0.375f ? 1 : (erosion < -0.2225f ? 2 : (erosion < 0.05f ? 3 : (erosion < 0.45f ? 4 : (erosion < 0.55f ? 5 : 6)))));
         int biome = switch (continentalLevel){
@@ -64,6 +77,37 @@ public class OverworldBiomePicker extends BiomePicker<OverworldBiomeResult> {
         };
 
         return new OverworldBiomeResult(biome, continental, temperature, humidity, erosion, weirdness, pv);
+    }
+
+    /**
+     * Predicts the terrain-stage heightmap without loading or generating the target chunk.
+     */
+    public int predictSurfaceHeight(int x, int z) {
+        NormalObjectHolder.TerrainHolder terrain = ((NormalObjectHolder) level.getGeneratorObjectHolder()).getTerrainHolder();
+        SampleContext sample = sampleContext.get();
+        sample.clear();
+        try {
+            int upperY = (int) Math.ceil(terrain.getPreliminarySurfaceUpperBound().compute(sample.point.set(x, 0, z)));
+            upperY = Math.min(level.getMaxHeight() - 1, Math.max(SEA_LEVEL, upperY));
+
+            for (int y = upperY; y >= SEA_LEVEL; y--) {
+                if (terrain.getDensityFunction().compute(sample.point.set(x, y, z)) > 0.0d) {
+                    return y;
+                }
+            }
+            return SEA_LEVEL - 1;
+        } finally {
+            sample.clear();
+        }
+    }
+
+    private static final class SampleContext {
+        private final DensityCommon.ChunkCache cache = new DensityCommon.ChunkCache();
+        private final DensityCommon.CellFunctionContext point = new DensityCommon.CellFunctionContext(cache);
+
+        private void clear() {
+            cache.clear();
+        }
     }
 
     protected int getNonInlandBiome(int temperatureLevel, int continentalLevel) {
@@ -341,7 +385,8 @@ public class OverworldBiomePicker extends BiomePicker<OverworldBiomeResult> {
                 default -> TAIGA;
             };
             case 1 -> switch (humidityLevel) {
-                case 0, 1 -> PLAINS;
+                case 0 -> weird ? DAPPLED_FOREST : PLAINS;
+                case 1 -> PLAINS;
                 case 2 -> FOREST;
                 case 3 -> TAIGA;
                 default -> weird ? MEGA_TAIGA : REDWOOD_TAIGA_MUTATED;

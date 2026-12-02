@@ -37,10 +37,23 @@ import java.util.function.Supplier;
 public class Palette<V> {
     public static final byte COPY_LAST_FLAG_HEADER = (byte) (0x7F << 1) | 1;
     private static final int INDEX_MAP_THRESHOLD = 16;
+    protected static final int MAX_VARINT_BYTES = 5;
+
+    private static final int EMPTY_UNKNOWN = -1;
+    private static final int EMPTY_NO = 0;
+    private static final int EMPTY_YES = 1;
 
     protected final List<V> palette;
     protected Object2IntOpenHashMap<V> paletteIndex;
     protected BitArray bitArray;
+    /**
+     * Cached result of {@link #isEmpty()}. The scan walks every word of the bit array and runs once
+     * per section per tick from the chunk ticker, so the answer is remembered until a write can
+     * change it.
+     */
+    private int emptyState = EMPTY_UNKNOWN;
+    private V lastPaletteValue;
+    private int lastPaletteIndex = -1;
     /**
      * Set while reading a palette holding an entry older than the current block state version. Any
      * state added to a block since that entry was written was defaulted by the updater, which is
@@ -56,15 +69,20 @@ public class Palette<V> {
         this.bitArray = version.createArray(ChunkSection.SIZE);
         this.palette = new ArrayList<>(16);
         this.addToPalette(first);
+        this.lastPaletteValue = first;
+        this.lastPaletteIndex = 0;
     }
 
     public Palette(V first, List<V> palette, BitArrayVersion version) {
         this.bitArray = version.createArray(ChunkSection.SIZE);
         this.palette = palette;
         this.addToPalette(first);
+        this.lastPaletteValue = first;
+        this.lastPaletteIndex = 0;
     }
 
     protected void addToPalette(V value) {
+        this.emptyState = EMPTY_UNKNOWN;
         if (this.paletteIndex != null) {
             if (!this.paletteIndex.containsKey(value)) {
                 this.paletteIndex.put(value, this.palette.size());
@@ -79,8 +97,11 @@ public class Palette<V> {
     }
 
     protected void clearPalette() {
+        this.emptyState = EMPTY_UNKNOWN;
         this.palette.clear();
         this.paletteIndex = null;
+        this.lastPaletteValue = null;
+        this.lastPaletteIndex = -1;
     }
 
     private void buildPaletteIndex() {
@@ -126,8 +147,20 @@ public class Palette<V> {
     }
 
     public void set(int index, V value) {
-        final int paletteIndex = this.paletteIndexFor(value);
+        final int paletteIndex;
+        if (this.lastPaletteIndex >= 0 && this.lastPaletteValue == value) {
+            paletteIndex = this.lastPaletteIndex;
+        } else {
+            paletteIndex = this.paletteIndexFor(value);
+            this.lastPaletteValue = value;
+            this.lastPaletteIndex = paletteIndex;
+        }
+
+        if (this.bitArray.version() == BitArrayVersion.V0) return;
         this.bitArray.set(index, paletteIndex);
+        // Writing entry 0 can only ever leave the section empty or not depending on the other
+        // entries, so that case falls back to a rescan; anything else makes it definitely not empty.
+        this.emptyState = paletteIndex == 0 ? EMPTY_UNKNOWN : EMPTY_NO;
     }
 
     /**
@@ -137,7 +170,24 @@ public class Palette<V> {
      * @param serializer the serializer
      */
     public void writeToNetwork(ByteBuf byteBuf, RuntimeDataSerializer<V> serializer) {
+        if (this.bitArray.version() == BitArrayVersion.V0) {
+            byteBuf.writeByte(getPaletteHeader(BitArrayVersion.V0, true));
+            VarInts.writeInt(byteBuf, serializer.serialize(this.palette.getFirst()));
+            return;
+        }
         writeWords(byteBuf, serializer);
+    }
+
+    /**
+     * Writes the palette to the network, copying the previous palette when identical.
+     *
+     * @param byteBuf byte buffer
+     * @param serializer value serializer
+     * @param last previous palette
+     */
+    public void writeToNetwork(ByteBuf byteBuf, RuntimeDataSerializer<V> serializer, Palette<V> last) {
+        if (writeLast(byteBuf, last)) return;
+        writeToNetwork(byteBuf, serializer);
     }
 
     public void readFromNetwork(ByteBuf byteBuf, RuntimeDataDeserializer<V> deserializer) {
@@ -156,14 +206,30 @@ public class Palette<V> {
     }
 
     protected boolean writeLast(ByteBuf byteBuf, Palette<V> last) {
-        if (last != null && last.palette.equals(this.palette)) {
+        if (last != null && last.equals(this)) {
             byteBuf.writeByte(COPY_LAST_FLAG_HEADER);
             return true;
         }
         return false;
     }
 
+    /**
+     * Grows {@code byteBuf} once to fit this palette instead of letting the per-value writes grow it.
+     * <p>
+     * A section palette is written as a few thousand individual {@code writeIntLE} calls. Every one
+     * that does not fit reallocates the buffer and copies everything written so far, making
+     * serialisation quadratic in its own size: writing 8192 ints measured 8.2 us against a default
+     * sized buffer and 2.2 us against a presized one.
+     *
+     * @param bytesPerEntry upper bound on the encoded size of one palette entry
+     */
+    protected void ensureWordCapacity(ByteBuf byteBuf, int bytesPerEntry) {
+        byteBuf.ensureWritable(1 + this.bitArray.words().length * Integer.BYTES
+                + MAX_VARINT_BYTES + this.palette.size() * bytesPerEntry);
+    }
+
     protected void writeWords(ByteBuf byteBuf, RuntimeDataSerializer<V> serializer) {
+        ensureWordCapacity(byteBuf, MAX_VARINT_BYTES);
         byteBuf.writeByte(getPaletteHeader(this.bitArray.version(), true));
         for (int word : this.bitArray.words()) byteBuf.writeIntLE(word);
         this.bitArray.writeSizeToNetwork(byteBuf, this.palette.size());
@@ -173,6 +239,7 @@ public class Palette<V> {
     }
 
     public void writeToStoragePersistent(ByteBuf byteBuf, PersistentDataSerializer<V> serializer) {
+        ensureWordCapacity(byteBuf, Integer.BYTES);
         byteBuf.writeByte(Palette.getPaletteHeader(this.bitArray.version(), false));
         for (int word : this.bitArray.words()) byteBuf.writeIntLE(word);
         byteBuf.writeIntLE(this.palette.size());
@@ -222,6 +289,7 @@ public class Palette<V> {
         if (writeLast(byteBuf, last)) return;
         if (writeEmpty(byteBuf, serializer)) return;
 
+        ensureWordCapacity(byteBuf, Integer.BYTES);
         byteBuf.writeByte(Palette.getPaletteHeader(this.bitArray.version(), true));
         for (int word : this.bitArray.words()) byteBuf.writeIntLE(word);
         byteBuf.writeIntLE(this.palette.size());
@@ -241,8 +309,6 @@ public class Palette<V> {
             this.bitArray = version.createArray(ChunkSection.SIZE, null);
             this.clearPalette();
             this.addToPalette(deserializer.deserialize(byteBuf.readIntLE()));
-
-            this.onResize(BitArrayVersion.V2);
             return;
         }
 
@@ -252,8 +318,25 @@ public class Palette<V> {
         for (int i = 0; i < paletteSize; i++) this.addToPalette(deserializer.deserialize(byteBuf.readIntLE()));
     }
 
+    /**
+     * Palette entries below {@link #INDEX_MAP_THRESHOLD} are searched linearly. Every value that
+     * reaches a palette comes from the registry as a canonical instance, so a reference compare
+     * settles nearly all of them without touching equals; the equals call is kept as a fallback for
+     * anything built outside the registry.
+     */
+    @SuppressWarnings("PMD.CompareObjectsWithEquals")
+    private int indexOf(V value) {
+        final List<V> entries = this.palette;
+        final int size = entries.size();
+        for (int i = 0; i < size; i++) {
+            final V entry = entries.get(i);
+            if (entry == value || value.equals(entry)) return i;
+        }
+        return -1;
+    }
+
     public int paletteIndexFor(V value) {
-        int index = this.paletteIndex != null ? this.paletteIndex.getInt(value) : this.palette.indexOf(value);
+        int index = this.paletteIndex != null ? this.paletteIndex.getInt(value) : indexOf(value);
         if (index != -1) return index;
 
         index = this.palette.size();
@@ -274,93 +357,111 @@ public class Palette<V> {
     }
 
     public boolean isEmpty() {
+        if (this.emptyState != EMPTY_UNKNOWN) {
+            return this.emptyState == EMPTY_YES;
+        }
+        boolean empty = false;
         if (this.palette.size() == 1) {
+            empty = true;
             for (int word : this.bitArray.words())
                 if (word != 0L) {
-                    return false;
+                    empty = false;
+                    break;
                 }
-            return true;
-        } else return false;
+        }
+        this.emptyState = empty ? EMPTY_YES : EMPTY_NO;
+        return empty;
     }
 
     @SuppressWarnings("unchecked")
     protected void addBlockPalette(ByteBuf byteBuf, RuntimeDataDeserializer<V> deserializer, Supplier<String> locationHint) throws IOException {
         byteBuf.markReaderIndex();
-        try (final ByteBufInputStream inputStream = new ByteBufInputStream(byteBuf);
-             final NBTInputStream nbtInputStream = NbtUtils.createReaderLE(inputStream)) {
-            NbtMap blockTag = (NbtMap) nbtInputStream.readTag();
-            final int storedVersion = blockTag.getInt("version");
-            if (storedVersion != 0 && storedVersion < NetworkConstants.BLOCK_STATE_VERSION_NO_REVISION) {
-                this.legacyStates = true;
+        final int storedVersion;
+        final int blockRuntimeId;
+        final PaletteEntryHashCache.Probe cacheProbe = PaletteEntryHashCache.probe(byteBuf);
+        final PaletteEntryHashCache.Entry cached = cacheProbe == null ? null : PaletteEntryHashCache.lookup(cacheProbe, byteBuf);
+        if (cached != null) {
+            storedVersion = cached.storedVersion();
+            blockRuntimeId = cached.blockRuntimeId();
+        } else {
+            try (final ByteBufInputStream inputStream = new ByteBufInputStream(byteBuf);
+                 final NBTInputStream nbtInputStream = NbtUtils.createReaderLE(inputStream)) {
+                final NbtMap blockTag = (NbtMap) nbtInputStream.readTag();
+                storedVersion = blockTag.getInt("version");
+                final NbtMapBuilder builder = blockTag.toBuilder();
+                builder.remove("version");
+                blockRuntimeId = HashUtils.fnv1a_32_nbt(builder.build());
             }
-            final NbtMapBuilder builder = blockTag.toBuilder();
-            builder.remove("version");
-            blockTag = builder.build();
-            final int blockRuntimeId = HashUtils.fnv1a_32_nbt(blockTag);
-
-            final V unknownState = (V) BlockUnknown.PROPERTIES.getDefaultState();
-
-            V resultingBlockState = unknownState;
-
-            int version;
-            if (storedVersion != 0) {
-                version = storedVersion;
-            } else {
-                SemVersion semVersion = SemVersion.fromString(NetworkConstants.DATA_FORMAT_VERSION);
-                version = CompoundTagUpdaterContext.makeVersion(semVersion.major(), semVersion.minor(), semVersion.patch());
+            if (cacheProbe != null) {
+                PaletteEntryHashCache.remember(cacheProbe, byteBuf.readerIndex(), storedVersion, blockRuntimeId);
             }
+        }
+        if (storedVersion != 0 && storedVersion < NetworkConstants.BLOCK_STATE_VERSION_NO_REVISION) {
+            this.legacyStates = true;
+        }
 
-            boolean isBlockOutdated = false;
+        final V unknownState = (V) BlockUnknown.PROPERTIES.getDefaultState();
 
-            V currentState = deserializer.deserialize(blockRuntimeId);
-            if (blockRuntimeId != -2 && Objects.equals(currentState, unknownState)) {
-                byteBuf.resetReaderIndex();
-                isBlockOutdated = true;
-            } else {
-                resultingBlockState = currentState;
-            }
+        V resultingBlockState = unknownState;
 
-            if (isBlockOutdated) {
-                try (final ByteBufInputStream bufInputStream = new ByteBufInputStream(byteBuf);
-                     final NBTInputStream input = NbtUtils.createReaderLE(bufInputStream)) {
-                    NbtMap oldBlockNbt = (NbtMap) input.readTag();
-                    NbtMap newNbtMap = BlockStateUpdaters.updateBlockState(oldBlockNbt, version);
-                    final TreeMap<String, Object> states = new TreeMap<>(newNbtMap.getCompound("states"));
-                    final NbtMap newBlockNbt = NbtMap.builder()
-                            .putString("name", newNbtMap.getString("name"))
-                            .putCompound("states", NbtMap.fromMap(states))
+        int version;
+        if (storedVersion != 0) {
+            version = storedVersion;
+        } else {
+            SemVersion semVersion = SemVersion.fromString(NetworkConstants.DATA_FORMAT_VERSION);
+            version = CompoundTagUpdaterContext.makeVersion(semVersion.major(), semVersion.minor(), semVersion.patch());
+        }
+
+        boolean isBlockOutdated = false;
+
+        V currentState = deserializer.deserialize(blockRuntimeId);
+        if (blockRuntimeId != -2 && Objects.equals(currentState, unknownState)) {
+            byteBuf.resetReaderIndex();
+            isBlockOutdated = true;
+        } else {
+            resultingBlockState = currentState;
+        }
+
+        if (isBlockOutdated) {
+            try (final ByteBufInputStream bufInputStream = new ByteBufInputStream(byteBuf);
+                 final NBTInputStream input = NbtUtils.createReaderLE(bufInputStream)) {
+                NbtMap oldBlockNbt = (NbtMap) input.readTag();
+                NbtMap newNbtMap = BlockStateUpdaters.updateBlockState(oldBlockNbt, version);
+                final TreeMap<String, Object> states = new TreeMap<>(newNbtMap.getCompound("states"));
+                final NbtMap newBlockNbt = NbtMap.builder()
+                        .putString("name", newNbtMap.getString("name"))
+                        .putCompound("states", NbtMap.fromMap(states))
+                        .build();
+
+                int hash = HashUtils.fnv1a_32_nbt(newBlockNbt);
+
+                resultingBlockState = deserializer.deserialize(hash);
+
+                if (resultingBlockState == null || Objects.equals(resultingBlockState, unknownState)) {
+                    final NbtMap preservedTag = newBlockNbt.toBuilder()
+                            .putInt("version", version)
                             .build();
+                    resultingBlockState = (V) BlockState.makeUnknownBlockState(hash, preservedTag);
 
-                    int hash = HashUtils.fnv1a_32_nbt(newBlockNbt);
-
-                    resultingBlockState = deserializer.deserialize(hash);
-
-                    if (resultingBlockState == null || Objects.equals(resultingBlockState, unknownState)) {
-                        final NbtMap preservedTag = newBlockNbt.toBuilder()
-                                .putInt("version", version)
-                                .build();
-                        resultingBlockState = (V) BlockState.makeUnknownBlockState(hash, preservedTag);
-
-                        if (log.isDebugEnabled()) {
-                            final String name = newBlockNbt.getString("name");
-                            if (!name.isEmpty()) {
-                                final String location = locationHint != null ? locationHint.get() : "<unknown>";
-                                log.debug("Block state did not resolve after updating; preserved as unknown. name: '{}', hash: {}, location: {}, originalState: {}, updatedState: {}",
-                                    name, hash, location, oldBlockNbt, newBlockNbt);
-                            }
+                    if (log.isDebugEnabled()) {
+                        final String name = newBlockNbt.getString("name");
+                        if (!name.isEmpty()) {
+                            final String location = locationHint != null ? locationHint.get() : "<unknown>";
+                            log.debug("Block state did not resolve after updating; preserved as unknown. name: '{}', hash: {}, location: {}, originalState: {}, updatedState: {}",
+                                name, hash, location, oldBlockNbt, newBlockNbt);
                         }
                     }
                 }
             }
+        }
 
-            if (resultingBlockState instanceof BlockState bs && bs.getIdentifier().equals(BlockID.UNKNOWN)) {
-                boolean replaceWithUnknown = Server.getInstance().getSettings().baseSettings().saveUnknownBlock();
-                if (replaceWithUnknown) {
-                    this.addToPalette(resultingBlockState);
-                }
-            } else if (resultingBlockState != null) {
+        if (resultingBlockState instanceof BlockState bs && bs.getIdentifier().equals(BlockID.UNKNOWN)) {
+            boolean replaceWithUnknown = Server.getInstance().getSettings().baseSettings().saveUnknownBlock();
+            if (replaceWithUnknown) {
                 this.addToPalette(resultingBlockState);
             }
+        } else if (resultingBlockState != null) {
+            this.addToPalette(resultingBlockState);
         }
     }
 
@@ -380,18 +481,49 @@ public class Palette<V> {
     }
 
     protected void onResize(BitArrayVersion version) {
-        final BitArray newBitArray = version.createArray(ChunkSection.SIZE);
-        for (int i = 0; i < ChunkSection.SIZE; i++)
-            newBitArray.set(i, this.bitArray.get(i));
+        final BitArray source = this.bitArray;
+        final BitArrayVersion sourceVersion = source.version();
+        if (sourceVersion == BitArrayVersion.V0) {
+            this.bitArray = version.createArray(ChunkSection.SIZE);
+            return;
+        }
 
-        this.bitArray = newBitArray;
+        final int[] sourceWords = source.words();
+        final int[] targetWords = new int[version.getWordsForSize(ChunkSection.SIZE)];
+        final int sourceEntriesPerWord = sourceVersion.entriesPerWord;
+        final int sourceBits = sourceVersion.bits;
+        final int sourceMask = sourceVersion.maxEntryValue;
+        final int targetEntriesPerWord = version.entriesPerWord;
+        final int targetBits = version.bits;
+
+        int sourceIndex = 0;
+        int targetWordIndex = 0;
+        int targetEntryIndex = 0;
+
+        for (int sourceWord : sourceWords) {
+            int entries = Math.min(sourceEntriesPerWord, ChunkSection.SIZE - sourceIndex);
+            for (int sourceEntryIndex = 0; sourceEntryIndex < entries; sourceEntryIndex++, sourceIndex++) {
+                int value = sourceWord >>> (sourceEntryIndex * sourceBits) & sourceMask;
+                targetWords[targetWordIndex] |= value << (targetEntryIndex * targetBits);
+
+                if (++targetEntryIndex == targetEntriesPerWord) {
+                    targetEntryIndex = 0;
+                    targetWordIndex++;
+                }
+            }
+        }
+
+        this.bitArray = version.createArray(ChunkSection.SIZE, targetWords);
     }
 
     public void copyTo(Palette<V> palette) {
+        palette.emptyState = this.emptyState;
         palette.bitArray = this.bitArray.copy();
         palette.palette.clear();
         palette.palette.addAll(this.palette);
         palette.rebuildPaletteIndex();
+        palette.lastPaletteValue = null;
+        palette.lastPaletteIndex = -1;
     }
 
     protected static boolean hasCopyLastFlag(short header) {

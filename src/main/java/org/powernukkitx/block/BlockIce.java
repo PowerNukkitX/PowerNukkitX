@@ -1,5 +1,7 @@
 package org.powernukkitx.block;
 
+import org.powernukkitx.block.definition.BlockDefinition;
+
 import org.powernukkitx.event.block.BlockFadeEvent;
 import org.powernukkitx.item.Item;
 import org.powernukkitx.item.ItemTool;
@@ -11,14 +13,26 @@ import org.jetbrains.annotations.NotNull;
  * @author MagicDroidX (Nukkit Project)
  */
 public class BlockIce extends BlockTransparent {
-    public static final BlockProperties PROPERTIES = new BlockProperties(ICE);
+    public static final BlockProperties PROPERTIES = new BlockProperties(ICE, PrecipitationBehavior.OBSTRUCT_RAIN);
+    public static final BlockDefinition DEFINITION = TRANSPARENT.toBuilder()
+            .hardness(0.5f)
+            .resistance(2.5f)
+            .toolType(ItemTool.TYPE_PICKAXE)
+            .burnChance(-1)
+            .friction(0.98f)
+            .canSilkTouch(true)
+            .build();
 
     public BlockIce() {
-        super(PROPERTIES.getDefaultState());
+        this(PROPERTIES.getDefaultState());
     }
 
     public BlockIce(BlockState blockState) {
-        super(blockState);
+        super(blockState, DEFINITION);
+    }
+
+    public BlockIce(BlockState blockState, BlockDefinition definition) {
+        super(blockState, definition);
     }
 
     @Override
@@ -32,33 +46,13 @@ public class BlockIce extends BlockTransparent {
     }
 
     @Override
-    public double getResistance() {
-        return 2.5;
-    }
-
-    @Override
-    public double getHardness() {
-        return 0.5;
-    }
-
-    @Override
-    public double getFrictionFactor() {
-        return 0.98;
-    }
-
-    @Override
-    public int getToolType() {
-        return ItemTool.TYPE_PICKAXE;
-    }
-
-    @Override
     public boolean onBreak(Item item) {
-        if (level.getDimension() == Level.DIMENSION_NETHER 
-                || item.getEnchantmentLevel(Enchantment.ID_SILK_TOUCH) > 0 
+        if (level.getDimension() == Level.DIMENSION_NETHER
+                || item.getEnchantmentLevel(Enchantment.ID_SILK_TOUCH) > 0
                 || down().isAir()) {
             return super.onBreak(item);
         }
-        
+
         return level.setBlock(this, Block.get(BlockID.WATER), true);
     }
 
@@ -80,16 +74,6 @@ public class BlockIce extends BlockTransparent {
     @Override
     public Item[] getDrops(Item item) {
         return Item.EMPTY_ARRAY;
-    }
-
-    @Override
-    public boolean canSilkTouch() {
-        return true;
-    }
-
-    @Override
-    public int getBurnChance() {
-        return -1;
     }
 
     @Override

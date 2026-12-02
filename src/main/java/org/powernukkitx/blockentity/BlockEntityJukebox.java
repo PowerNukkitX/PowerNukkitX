@@ -2,7 +2,9 @@ package org.powernukkitx.blockentity;
 
 import org.powernukkitx.block.Block;
 import org.powernukkitx.item.Item;
+import org.powernukkitx.entity.passive.EntityParrot;
 import org.powernukkitx.item.ItemMusicDisc;
+import org.powernukkitx.item.customitem.ItemDataDriven;
 import org.powernukkitx.level.format.IChunk;
 import org.powernukkitx.nbt.tag.CompoundTag;
 import org.powernukkitx.utils.ItemHelper;
@@ -28,6 +30,7 @@ public class BlockEntityJukebox extends BlockEntitySpawnable {
     private Item recordItem;
 
     private ServerSoundHandle soundHandle;
+    private int playbackEndsAt;
 
     public BlockEntityJukebox(IChunk chunk, CompoundTag nbt) {
         super(chunk, nbt);
@@ -59,16 +62,26 @@ public class BlockEntityJukebox extends BlockEntitySpawnable {
 
 
     public void play() {
-        if (!(this.recordItem instanceof ItemMusicDisc itemRecord)) {
+        String sound;
+        int duration;
+        if (this.recordItem instanceof ItemMusicDisc itemRecord) {
+            sound = itemRecord.getSoundId();
+            duration = itemRecord.getDurationTicks();
+        } else if (this.recordItem instanceof ItemDataDriven dataDriven && dataDriven.getRecord() != null) {
+            sound = dataDriven.getRecord().soundEvent();
+            duration = Math.round(dataDriven.getRecord().duration() * 20);
+        } else {
             return;
         }
         stop();
 
         final ServerSoundHandle handle = new ServerSoundHandle(SOUND_HANDLES.getAndIncrement());
         this.soundHandle = handle;
+        playbackEndsAt = duration > 0 ? level.getTick() + duration : Integer.MAX_VALUE;
+        scheduleUpdate();
 
         final PlaySoundPacket playSound = new PlaySoundPacket();
-        playSound.setName(itemRecord.getSoundId());
+        playSound.setName(sound);
         playSound.setPosition(Vector3f.from(this.getFloorX() + 0.5f, this.getFloorY() + 0.5f, this.getFloorZ() + 0.5f));
         playSound.setVolume(1f);
         playSound.setPitch(1f);
@@ -82,6 +95,14 @@ public class BlockEntityJukebox extends BlockEntitySpawnable {
 
         this.broadcast(playSound);
         this.broadcast(recordStarted);
+        notifyParrots(true);
+    }
+
+    /** @return whether this jukebox has an active record playback */
+    public boolean isPlaying() {
+        return !closed && level != null && soundHandle != null
+                && (recordItem instanceof ItemMusicDisc || recordItem instanceof ItemDataDriven dataDriven && dataDriven.getRecord() != null)
+                && level.getTick() < playbackEndsAt;
     }
 
     public void stop() {
@@ -90,19 +111,39 @@ public class BlockEntityJukebox extends BlockEntitySpawnable {
             return;
         }
         this.soundHandle = null;
+        notifyParrots(false);
 
-        final Stop stop = new Stop();
         final ClientboundUpdateSoundDataPacket packet = new ClientboundUpdateSoundDataPacket();
         packet.setServerSoundHandle(handle);
-        packet.setStop(stop);
-        packet.setSetVolume(stop);
-        packet.setSetPitch(stop);
-        packet.setFade(stop);
-        packet.setSeekTo(stop);
-        packet.setPause(stop);
-        packet.setResume(stop);
+        packet.setEvent(new Stop());
 
         this.broadcast(packet);
+    }
+
+    @Override
+    public boolean onUpdate() {
+        super.onUpdate();
+        if (closed) return false;
+        if (soundHandle == null) return false;
+        if (!isPlaying()) {
+            stop();
+            return false;
+        }
+        if (level.getTick() % 20 == 0) notifyParrots(true);
+        return true;
+    }
+
+    @Override
+    public synchronized void close() {
+        if (!closed) stop();
+        super.close();
+    }
+
+    private void notifyParrots(boolean playing) {
+        for (var entity : level.fastNearbyEntities(new org.powernukkitx.math.SimpleAxisAlignedBB(
+                x - 3, y - 3, z - 3, x + 4, y + 4, z + 4))) {
+            if (entity instanceof EntityParrot parrot) parrot.onRecordPlaying(this, playing);
+        }
     }
 
     private void broadcast(BedrockPacket packet) {
@@ -120,13 +161,17 @@ public class BlockEntityJukebox extends BlockEntitySpawnable {
     @Override
     public void saveNBT() {
         super.saveNBT();
-        this.nbt.putCompound("RecordItem", ItemHelper.write(this.recordItem, null));
+
+        if (this.recordItem == null || this.recordItem.isNull()) {
+            this.nbt.remove("RecordItem");
+        } else {
+            this.nbt.putCompound("RecordItem", ItemHelper.write(this.recordItem));
+        }
     }
 
     @Override
     public CompoundTag getSpawnCompound() {
-        return super.getSpawnCompound()
-            .putCompound("RecordItem", ItemHelper.write(this.recordItem, null));
+        return super.getSpawnCompound().putCompound("RecordItem", ItemHelper.write(this.recordItem, null));
     }
 
     @Override

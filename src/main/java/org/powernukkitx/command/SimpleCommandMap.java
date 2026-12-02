@@ -129,6 +129,7 @@ public class SimpleCommandMap implements CommandMap {
         this.register("nukkit", new StopSoundCommand("stopsound"));
         this.register("nukkit", new MusicCommand("music"));
         this.register("nukkit", new FillCommand("fill"));
+        this.register("nukkit", new StructureCommand("structure"));
         this.register("nukkit", new DayLockCommand("daylock"));
         this.register("nukkit", new ClearCommand("clear"));
         this.register("nukkit", new CloneCommand("clone"));
@@ -307,7 +308,7 @@ public class SimpleCommandMap implements CommandMap {
         boolean alreadyRegistered = this.knownCommands.containsKey(label);
         Command existingCommand = this.knownCommands.get(label);
         boolean existingCommandIsNotVanilla = alreadyRegistered && !(existingCommand instanceof VanillaCommand);
-        //basically, if we're an alias and it's already registered, or we're a vanilla command, then we can't override it
+        //basically, if we're an alias, and it's already registered, or we're a vanilla command, then we can't override it
         if ((command instanceof VanillaCommand || isAlias) && alreadyRegistered && existingCommandIsNotVanilla) {
             return false;
         }

@@ -14,7 +14,8 @@ import org.cloudburstmc.protocol.bedrock.packet.ResourcePackClientResponsePacket
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackDataInfoPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackStackPacket;
 
-import java.util.Arrays;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.UUID;
 
 /**
@@ -32,11 +33,10 @@ public class ResourcePackClientResponseHandler implements PacketHandler<Resource
             case CANCEL -> holder.disconnect(DisconnectFailReason.RESOURCE_PACK_PROBLEM);
             case DOWNLOADING -> {
                 for (String downloadingPack : packet.getDownloadingPacks()) {
-                    final UUID uuid;
-                    if (downloadingPack.contains("_")) {
-                        uuid = UUID.fromString(downloadingPack.split("_")[0]);
-                    } else {
-                        uuid = UUID.fromString(downloadingPack);
+                    final UUID uuid = parsePackId(downloadingPack);
+                    if (uuid == null) {
+                        holder.disconnect(DisconnectFailReason.RESOURCE_PACK_LOADING_FAILED);
+                        return;
                     }
                     final ResourcePack resourcePack = server.getResourcePackManager().getPackById(uuid);
                     if (resourcePack == null) {
@@ -68,7 +68,8 @@ public class ResourcePackClientResponseHandler implements PacketHandler<Resource
                 final ResourcePackStackPacket resourcePackStack = new ResourcePackStackPacket();
                 resourcePackStack.setTexturePackRequired(server.getForceResources() && !server.getForceResourcesAllowOwnPacks());
                 resourcePackStack.getTexturePackList().addAll(
-                        Arrays.stream(server.getResourcePackManager().getResourceStack())
+                        server.getResourcePackManager().getResourcePacks()
+                                .stream()
                                 .map(resourcePack ->
                                         new PackInstanceId(
                                                 resourcePack.getPackId().toString(),
@@ -85,10 +86,32 @@ public class ResourcePackClientResponseHandler implements PacketHandler<Resource
 
                 holder.getSession().sendPacketImmediately(resourcePackStack);
             }
-            case RESOURCE_PACK_STACK_FINISHED -> {
-                holder.sendBeforeSpawn(server);
-                holder.setState(SessionState.CHUNKS);
-            }
+            case RESOURCE_PACK_STACK_FINISHED -> holder.beginSpawn(server);
         }
+    }
+
+    /**
+     * Reads the pack id out of one entry of the client's downloading list, which carries either a
+     * bare id or {@code <id>_<version>}.
+     *
+     * @param downloadingPack the entry exactly as the client sent it
+     * @return the pack id, or {@code null} when the entry does not hold one
+     */
+    static @Nullable UUID parsePackId(@Nullable String downloadingPack) {
+        if (downloadingPack == null) {
+            return null;
+        }
+        final int separator = downloadingPack.indexOf('_');
+        final String id = separator < 0 ? downloadingPack : downloadingPack.substring(0, separator);
+        try {
+            return UUID.fromString(id);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    @Override
+    public boolean requiresPlayer() {
+        return false;
     }
 }

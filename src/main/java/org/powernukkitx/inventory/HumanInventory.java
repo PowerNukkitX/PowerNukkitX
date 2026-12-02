@@ -9,6 +9,7 @@ import org.powernukkitx.event.player.PlayerItemHeldEvent;
 import org.powernukkitx.item.Item;
 import org.powernukkitx.item.ItemArmor;
 import org.powernukkitx.item.ItemFilledMap;
+import org.powernukkitx.item.customitem.ItemDataDriven;
 import org.powernukkitx.level.vibration.VibrationEvent;
 import org.powernukkitx.level.vibration.VibrationType;
 import com.google.common.collect.BiMap;
@@ -174,9 +175,9 @@ public class HumanInventory extends BaseInventory {
     }
 
     /**
-     * Returns the item currently held in the player's off hand.
+     * Returns the item currently held in the player's offhand.
      *
-     * @return the item in the off hand
+     * @return the item in the offhand
      */
     public Item getItemInOffhand() {
         return this.getHolder().getOffhandInventory().getItem(0);
@@ -218,7 +219,7 @@ public class HumanInventory extends BaseInventory {
     }
 
     /**
-     * Sets the item in the player's off hand.
+     * Sets the item in the player's offhand.
      * <p>
      * Convenience wrapper for {@code getOffhandInventory().setItem(0, item)}.
      * The offhand uses a dedicated inventory, so direct access can be used if more control is needed.
@@ -231,7 +232,7 @@ public class HumanInventory extends BaseInventory {
     }
 
     /**
-     * Sets the item in the player's off hand.
+     * Sets the item in the player's offhand.
      * <p>
      * Convenience wrapper for {@code getOffhandInventory().setItem(0, item, bool)}.
      * The offhand uses a dedicated inventory, so direct access can be used if more control is needed.
@@ -267,9 +268,9 @@ public class HumanInventory extends BaseInventory {
         pk.setSelectedSlot(this.getHeldItemIndex());
 
         for (Player player : players) {
-            pk.setTargetRuntimeID(this.getHolder().getEntity().getId());
+            pk.setTargetRuntimeID(this.getHolder().getEntity().runtimeId());
             if (player.equals(this.getHolder())) {
-                pk.setTargetRuntimeID(player.getId());
+                pk.setTargetRuntimeID(player.runtimeId());
                 this.sendSlot(this.getHeldItemIndex(), player);
             }
 
@@ -286,6 +287,9 @@ public class HumanInventory extends BaseInventory {
         IHuman holder = this.getHolder();
         if (holder instanceof Player && !((Player) holder).spawned) {
             return;
+        }
+        if (before != null && this.getUnclonedItem(index) instanceof ItemDataDriven sensed) {
+            sensed.senseDurability(before, holder.getEntity());
         }
 
         if (index >= ARMORS_INDEX) {
@@ -600,7 +604,7 @@ public class HumanInventory extends BaseInventory {
         Item[] armor = this.getArmorContents();
 
         final MobArmorEquipmentPacket pk = new MobArmorEquipmentPacket();
-        pk.setTargetRuntimeID(this.getHolder().getEntity().getId());
+        pk.setTargetRuntimeID(this.getHolder().getEntity().runtimeId());
         pk.setHead(this.getArmorContents()[0].toNetwork());
         pk.setTorso(this.getArmorContents()[1].toNetwork());
         pk.setLegs(this.getArmorContents()[2].toNetwork());
@@ -690,7 +694,7 @@ public class HumanInventory extends BaseInventory {
         Item[] armor = this.getArmorContents();
 
         final MobArmorEquipmentPacket mobArmorEquipmentPacket = new MobArmorEquipmentPacket();
-        mobArmorEquipmentPacket.setTargetRuntimeID(this.getHolder().getEntity().getId());
+        mobArmorEquipmentPacket.setTargetRuntimeID(this.getHolder().getEntity().runtimeId());
         mobArmorEquipmentPacket.setHead(armor[0].toNetwork());
         mobArmorEquipmentPacket.setTorso(armor[1].toNetwork());
         mobArmorEquipmentPacket.setLegs(armor[2].toNetwork());
@@ -867,7 +871,7 @@ public class HumanInventory extends BaseInventory {
                 pk.setTargetActorID(-1);
             } else {
                 pk.setContainerID((byte) who.getWindowId(this));
-                pk.setTargetActorID(this.getHolder().getEntity().getId());
+                pk.setTargetActorID(this.getHolder().getEntity().uniqueIdLong());
             }
 
             pk.setContainerType(this.getType());

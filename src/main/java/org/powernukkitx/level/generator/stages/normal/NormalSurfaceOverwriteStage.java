@@ -34,7 +34,6 @@ public class NormalSurfaceOverwriteStage extends GenerateStage {
     protected static final BlockState BROWN_TERRACOTTA = BlockBrownTerracotta.PROPERTIES.getDefaultState();
     protected static final BlockState RED_TERRACOTTA = BlockRedTerracotta.PROPERTIES.getDefaultState();
     protected static final BlockState LIGHT_GRAY_TERRACOTTA = BlockLightGrayTerracotta.PROPERTIES.getDefaultState();
-    protected static final BlockState SNOW_LAYER = BlockSnowLayer.PROPERTIES.getDefaultState();
     protected static final BlockState SNOW_BLOCK = BlockSnow.PROPERTIES.getDefaultState();
     protected static final BlockState ICE = BlockIce.PROPERTIES.getDefaultState();
     protected static final BlockState PACKED_ICE = BlockPackedIce.PROPERTIES.getDefaultState();
@@ -51,7 +50,7 @@ public class NormalSurfaceOverwriteStage extends GenerateStage {
                 for (int z = 0; z < 16; z++) {
                     int lx = x + (unsafeChunk.getX() << 4);
                     int lz = z + (unsafeChunk.getZ() << 4);
-                    int y = unsafeChunk.getHeightMap(x, z);
+                    int y = unsafeChunk.getHeightMap(x, z) - 1;
                     int biomeId = unsafeChunk.getBiomeId(x, y, z);
                     switch (biomeId) {
                         case MESA,
@@ -75,17 +74,6 @@ public class NormalSurfaceOverwriteStage extends GenerateStage {
                                 if (isInRange(noise)) {
                                     unsafeChunk.setBlockState(x, y, z, COARSE_DIRT, 0);
                                 } else unsafeChunk.setBlockState(x, y, z, GRASS, 0);
-                            }
-                        }
-                        case ICE_PLAINS -> {
-                            Block support = unsafeChunk.getBlockState(x, y, z).toBlock();
-                            if(support.isSolid()) {
-                                BlockState state = unsafeChunk.getBlockState(x, y+1, z);
-                                if(state.equals(BlockAir.STATE)) {
-                                    unsafeChunk.setBlockState(x, y+1, z, SNOW_LAYER, 0);
-                                } else {
-                                    unsafeChunk.getAndSetBlockState(x, y+1, z, SNOW_LAYER, 1);
-                                }
                             }
                         }
                         case FROZEN_OCEAN,

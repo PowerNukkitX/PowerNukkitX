@@ -9,13 +9,15 @@ permissions: {}
 jobs:
   check-title:
     name: Check Conventional Commits title
+    # Skips release PRs (beta into stable).
+    if: github.head_ref != 'beta' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
 
     steps:
       # no checkout here on purpose, this runs with base repo secrets for fork PRs too
       - name: Generate bot token
         id: app-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ secrets.PNX_BOT_APP_ID }}
           private-key: ${{ secrets.PNX_BOT_PRIVATE_KEY }}

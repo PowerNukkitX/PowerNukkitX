@@ -79,11 +79,9 @@ public class ConfigUpdaterLegacy implements ConfigUpdater.Updater {
 
         ChunkSettings chunk = settings.chunkSettings();
         LegacyServerSettings.ChunkSettings chunkOld = legacyNukkit.chunkSettings();
-        chunk.perTickSend(chunkOld.perTickSend())
-                .spawnThreshold(chunkOld.spawnThreshold())
+        chunk.spawnThreshold(chunkOld.spawnThreshold())
                 .chunksPerTicks(chunkOld.chunksPerTicks())
                 .tickRadius(chunkOld.tickRadius())
-                .lightUpdates(chunkOld.lightUpdates())
                 .clearTickList(chunkOld.clearTickList())
                 .generationQueueSize(chunkOld.generationQueueSize());
         DebugSettings debug = settings.debugSettings();
@@ -121,7 +119,6 @@ public class ConfigUpdaterLegacy implements ConfigUpdater.Updater {
                 .compressionBufferSize(netOld.compressionBufferSize())
                 .maxDecompressSize(netOld.maxDecompressSize())
                 .queryPlugins(baseOld.queryPlugins());
-
         PerformanceSettings perf = settings.performanceSettings();
         LegacyServerSettings.FreezeArraySettings perfOld = legacyNukkit.freezeArraySettings();
         perf.asyncWorkers(baseOld.asyncWorkers())

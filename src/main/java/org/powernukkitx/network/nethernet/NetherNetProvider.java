@@ -15,6 +15,7 @@ import org.cloudburstmc.netty.signaling.ServerStatus;
 import org.cloudburstmc.netty.signaling.provider.NativeProviderHostFactory;
 import org.cloudburstmc.netty.signaling.provider.ProviderRuntimeConfiguration;
 import org.cloudburstmc.netty.signaling.provider.ProviderShutdown;
+import org.jetbrains.annotations.NotNull;
 import org.powernukkitx.Server;
 import org.powernukkitx.config.category.network.NetherNetSettings;
 import org.powernukkitx.config.category.network.NxsAdvancedSettings;
@@ -49,10 +50,25 @@ public class NetherNetProvider implements AutoCloseable {
     private ProviderShutdown shutdown;
 
     /**
+     * Creates a provider using an existing session pipeline without game outcome reporting.
+     *
+     * @param server the server whose status is advertised
+     * @param sessionInitializer the pipeline installed for admitted peers
+     * @deprecated use {@link #NetherNetProvider(Server, Function)} to wire game outcome reporting
+     */
+    @Deprecated
+    public NetherNetProvider(@NotNull Server server, @NotNull ChannelHandler sessionInitializer) {
+        this(server, outcomes -> sessionInitializer);
+    }
+
+    /**
+     * Creates a provider whose session pipelines can report admission outcomes.
+     *
+     * @param server the server whose status is advertised
      * @param sessionInitializer builds the session pipeline for admitted peers, wired to report
      *                           game outcomes through the reporter it is handed
      */
-    public NetherNetProvider(Server server, Function<GameOutcomeReporter, ChannelHandler> sessionInitializer) {
+    public NetherNetProvider(@NotNull Server server, @NotNull Function<GameOutcomeReporter, ChannelHandler> sessionInitializer) {
         this.server = server;
         this.sessionInitializer = sessionInitializer;
     }

@@ -18,7 +18,7 @@ import static org.powernukkitx.level.GameRule.*;
 
 public class GameRules {
     private final @Nonnull EnumMap<GameRule, Value<?>> gameRules = new EnumMap<>(GameRule.class);
-    private boolean stale;
+    private volatile boolean stale;
 
     private GameRules() {
     }
@@ -59,7 +59,7 @@ public class GameRules {
         gameRules.gameRules.put(SPAWN_RADIUS, new Value<>(Type.INTEGER, 5));
         gameRules.gameRules.put(TNT_EXPLODES, new Value<>(Type.BOOLEAN, true));
         gameRules.gameRules.put(PROJECTILES_CAN_BREAK_BLOCKS, new Value<>(Type.BOOLEAN, true));
-        gameRules.gameRules.put(TNT_EXPLOSION_DROP_DECAY, new Value<>(Type.BOOLEAN, true));
+        gameRules.gameRules.put(TNT_EXPLOSION_DROP_DECAY, new Value<>(Type.BOOLEAN, false));
         gameRules.gameRules.put(SHOW_TAGS, new Value<>(Type.BOOLEAN, true));
         gameRules.gameRules.put(EXPERIMENTAL_GAMEPLAY, new Value<>(Type.BOOLEAN, true));
         gameRules.gameRules.put(PLAYERS_SLEEPING_PERCENTAGE, new Value<>(Type.INTEGER, 100));
@@ -86,7 +86,7 @@ public class GameRules {
         stale = false;
     }
 
-    public <V> void setGameRule(GameRule gameRule, V value, Type type) {
+    public synchronized <V> void setGameRule(GameRule gameRule, V value, Type type) {
         if (!gameRules.containsKey(gameRule)) {
             throw new IllegalArgumentException("Gamerule does not exist");
         }
@@ -167,8 +167,8 @@ public class GameRules {
 
     public static class Value<T> {
         private final Type type;
-        private T value;
-        private boolean canBeChanged;
+        private volatile T value;
+        private volatile boolean canBeChanged;
 
         public Value(Type type, T value) {
             this.type = type;

@@ -43,6 +43,8 @@ public class NormalObjectHolder extends RandomizedObjectHolder {
         private NormalNoise jagged;
         private DensityFunction densityFunction;
         private DensityFunction continents;
+        private DensityFunction temperature;
+        private DensityFunction humidity;
         private DensityFunction erosion;
         private DensityFunction ridges;
         private DensityFunction ridgesFolded;
@@ -87,6 +89,9 @@ public class NormalObjectHolder extends RandomizedObjectHolder {
         private DensityFunction veinGap;
         private DensityFunction preliminarySurfaceDensity;
         private DensityFunction preliminarySurfaceUpperBound;
+        private DensityFunction terrainDensity;
+        private OreVeinifier oreVeinifier;
+        private BlockState terrainStone;
         private MultiMaterial multiMaterial;
         private final ThreadLocal<Aquifer> aquifer = new ThreadLocal<>();
 
@@ -98,13 +103,33 @@ public class NormalObjectHolder extends RandomizedObjectHolder {
 
             NormalNoise shiftNoise = noises.getOffsetNoise();
             NormalNoise continentalness = noises.getContinentalNoise();
+            NormalNoise temperatureNoise = noises.getTemperatureNoise();
+            NormalNoise humidityNoise = noises.getHumidityNoise();
             NormalNoise erosionNoise = noises.getErosionNoise();
             NormalNoise ridgeNoise = noises.getWeirdnessNoise();
             NormalNoise jaggedNoise = noises.getJaggedNoise();
 
-            continents = DensityContinents.overworldContinents(continentalness, shiftNoise);
-            erosion = DensityErosion.overworldErosion(erosionNoise, shiftNoise);
-            ridges = DensityRidges.overworldRidges(ridgeNoise, shiftNoise);
+            DensityFunction shiftX = DensityCommon.flatCache(DensityCommon.shiftA(shiftNoise));
+            DensityFunction shiftZ = DensityCommon.flatCache(DensityCommon.shiftB(shiftNoise));
+            continents = DensityContinents.overworldContinents(continentalness, shiftX, shiftZ);
+            temperature = DensityCommon.flatCache(new DensityCommon.ShiftedNoise(
+                    shiftX,
+                    DensityCommon.zero(),
+                    shiftZ,
+                    0.25,
+                    0.0,
+                    new DensityFunction.NoiseHolder(temperatureNoise)
+            ));
+            humidity = DensityCommon.flatCache(new DensityCommon.ShiftedNoise(
+                    shiftX,
+                    DensityCommon.zero(),
+                    shiftZ,
+                    0.25,
+                    0.0,
+                    new DensityFunction.NoiseHolder(humidityNoise)
+            ));
+            erosion = DensityErosion.overworldErosion(erosionNoise, shiftX, shiftZ);
+            ridges = DensityRidges.overworldRidges(ridgeNoise, shiftX, shiftZ);
             ridgesFolded = DensityRidgesFolded.overworldRidgesFolded(ridges);
 
             offset = DensityOffset.overworldOffset(continents, erosion, ridgesFolded);
@@ -169,20 +194,38 @@ public class NormalObjectHolder extends RandomizedObjectHolder {
             );
             preliminarySurfaceDensity = OverworldCavesDensity.preliminarySurfaceLevel(offset, factor);
             preliminarySurfaceUpperBound = OverworldCavesDensity.preliminarySurfaceLevelUpperBound(offset, factor);
-            BlockState stone = BlockStone.PROPERTIES.getDefaultState();
+            terrainStone = BlockStone.PROPERTIES.getDefaultState();
             veinToggle = DensityOreVeins.overworldVeinToggle(veinToggleNoise);
             veinRidged = DensityOreVeins.overworldVeinRidged(veinANoise, veinBNoise);
             veinGap = DensityOreVeins.overworldVeinGap(oreGapNoise);
-            OreVeinifier oreVeinifier = new OreVeinifier(veinToggle, veinRidged, veinGap, randomSourceProvider.nextLong());
+            oreVeinifier = new OreVeinifier(veinToggle, veinRidged, veinGap, randomSourceProvider.nextLong());
             List<MaterialFiller> builder = new ArrayList<>();
-            DensityFunction wrapped = DensityCommon.cacheAllInCell(densityFunction);
+            terrainDensity = DensityCommon.cacheAllInCell(densityFunction);
             builder.add(context -> {
                 Aquifer currentAquifer = aquifer.get();
-                return currentAquifer == null ? null : currentAquifer.computeSubstance(context, wrapped.compute(context));
+                return currentAquifer == null ? null : currentAquifer.computeSubstance(context, terrainDensity.compute(context));
             });
             builder.add(oreVeinifier::calculate);
-            builder.add(context -> wrapped.compute(context) > 0.0d ? stone : null);
+            builder.add(context -> terrainDensity.compute(context) > 0.0d ? terrainStone : null);
             multiMaterial = new MultiMaterial(builder.toArray(new MaterialFiller[0]));
+        }
+
+        /**
+         * Resolves the terrain material for a density sample.
+         *
+         * @param context density-function context
+         * @param currentAquifer aquifer used for fluid material resolution
+         * @return resolved block state, or {@code null} when the position remains empty
+         */
+        public BlockState calculateTerrainMaterial(DensityFunction.FunctionContext context, Aquifer currentAquifer) {
+            final double density = terrainDensity.compute(context);
+            BlockState state = currentAquifer == null ? null : currentAquifer.computeSubstance(context, density);
+            if (state != null) return state;
+
+            state = oreVeinifier.calculate(context);
+            if (state != null) return state;
+
+            return density > 0.0d ? terrainStone : null;
         }
 
         public void beginAquifer(IChunk chunk, Level level, DensityCommon.ChunkCache chunkCache, int minY, int yBlockSize, int seaLevel) {

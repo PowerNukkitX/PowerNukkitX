@@ -1,5 +1,8 @@
 package org.powernukkitx.block;
 
+import org.powernukkitx.block.customblock.BlockDataDriven;
+import org.powernukkitx.block.definition.BlockDefinition;
+
 import org.powernukkitx.Player;
 import org.powernukkitx.block.shelf.AbstractBlockShelf;
 import org.powernukkitx.blockentity.BlockEntity;
@@ -29,6 +32,12 @@ import javax.annotation.Nullable;
 public class BlockNoteblock extends BlockSolid implements RedstoneComponent, BlockEntityHolder<BlockEntityMusic> {
 
     public static final BlockProperties PROPERTIES = new BlockProperties(NOTEBLOCK);
+    public static final BlockDefinition DEFINITION = SOLID.toBuilder()
+            .hardness(0.8f)
+            .resistance(0.8f)
+            .toolType(ItemTool.TYPE_AXE)
+            .canBeActivated(true)
+            .build();
 
     @Override
     @NotNull
@@ -41,7 +50,7 @@ public class BlockNoteblock extends BlockSolid implements RedstoneComponent, Blo
     }
 
     public BlockNoteblock(BlockState blockstate) {
-        super(blockstate);
+        super(blockstate, DEFINITION);
     }
 
     @Override
@@ -49,11 +58,7 @@ public class BlockNoteblock extends BlockSolid implements RedstoneComponent, Blo
         return "Note Block";
     }
 
-    @Override
-    public int getToolType() {
-        return ItemTool.TYPE_AXE;
-    }
-
+    
     @Override
     @NotNull
     public Class<? extends BlockEntityMusic> getBlockEntityClass() {
@@ -64,21 +69,6 @@ public class BlockNoteblock extends BlockSolid implements RedstoneComponent, Blo
     @NotNull
     public String getBlockEntityType() {
         return BlockEntity.MUSIC;
-    }
-
-    @Override
-    public double getHardness() {
-        return 0.8;
-    }
-
-    @Override
-    public double getResistance() {
-        return 0.8;
-    }
-
-    @Override
-    public boolean canBeActivated() {
-        return true;
     }
 
     /**
@@ -128,7 +118,19 @@ public class BlockNoteblock extends BlockSolid implements RedstoneComponent, Blo
     }
 
     public Instrument getInstrument() {
-        return switch (this.up()) {
+        return getInstrument(this.up(), this.down());
+    }
+
+    private static Instrument getInstrument(Block above, Block below) {
+        BlockDataDriven.InstrumentSound aboveSound = above.getInstrumentSound();
+        if (aboveSound != null && aboveSound.down() != null) {
+            return aboveSound.down();
+        }
+        BlockDataDriven.InstrumentSound belowSound = below.getInstrumentSound();
+        if (belowSound != null && belowSound.up() != null) {
+            return belowSound.up();
+        }
+        return switch (above) {
             case BlockSkeletonSkull ignored -> Instrument.SKELETON;
             case BlockWitherSkeletonSkull ignored -> Instrument.WITHER_SKELETON;
             case BlockZombieHead ignored -> Instrument.ZOMBIE;
@@ -136,7 +138,7 @@ public class BlockNoteblock extends BlockSolid implements RedstoneComponent, Blo
             case BlockDragonHead ignored -> Instrument.ENDER_DRAGON;
             case BlockPiglinHead ignored -> Instrument.PIGLIN;
             case BlockPlayerHead ignored -> Instrument.HARP;
-            default -> switch (this.down()) {
+            default -> switch (below) {
                 case BlockConcretePowder ignored -> Instrument.SNARE_DRUM;
                 case BlockSand ignored -> Instrument.SNARE_DRUM;
                 case BlockGravel ignored -> Instrument.SNARE_DRUM;
@@ -203,7 +205,12 @@ public class BlockNoteblock extends BlockSolid implements RedstoneComponent, Blo
 
         this.level.getVibrationManager().callVibrationEvent(new VibrationEvent(player != null ? player.getLocation() : this, this.add(0.5, 0.5, 0.5).clone(), VibrationType.BLOCK_CHANGE));
 
-        Instrument instrument = this.getInstrument();
+        Block above = this.up();
+        Block below = this.down();
+        if (isSilenced(above, below)) {
+            return;
+        }
+        Instrument instrument = getInstrument(above, below);
 
         this.level.addLevelSoundEvent(this, SoundEvent.NOTE, instrument.getId() << 8 | this.getStrength());
 
@@ -236,6 +243,19 @@ public class BlockNoteblock extends BlockSolid implements RedstoneComponent, Blo
             }
         }
         return super.onUpdate(type);
+    }
+
+    /**
+     * A pack block under the note block may declare {@code note.none} for its top face, so the note block
+     * plays nothing unless the block on top of it sounds an instrument.
+     */
+    private static boolean isSilenced(Block above, Block below) {
+        BlockDataDriven.InstrumentSound aboveSound = above.getInstrumentSound();
+        if (aboveSound != null && aboveSound.down() != null) {
+            return false;
+        }
+        BlockDataDriven.InstrumentSound belowSound = below.getInstrumentSound();
+        return belowSound != null && belowSound.up() == null;
     }
 
     public enum Instrument {

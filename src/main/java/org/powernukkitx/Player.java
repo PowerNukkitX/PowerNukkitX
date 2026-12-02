@@ -25,10 +25,13 @@ import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.netty.channel.nethernet.NetherNetChannel;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
+import org.powernukkitx.entity.components.RideableComponent;
+import org.powernukkitx.entity.passive.EntityParrot;
 import org.cloudburstmc.protocol.bedrock.data.*;
 import org.cloudburstmc.protocol.bedrock.data.actor.ActorDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.actor.ActorEvent;
 import org.cloudburstmc.protocol.bedrock.data.actor.ActorFlags;
+import org.cloudburstmc.protocol.bedrock.data.actor.ActorLink;
 import org.cloudburstmc.protocol.bedrock.data.actor.PropertySyncData;
 import org.cloudburstmc.protocol.bedrock.data.command.CommandData;
 import org.cloudburstmc.protocol.bedrock.data.command.CommandEnumData;
@@ -66,6 +69,7 @@ import org.powernukkitx.AdventureSettings.Type;
 import org.powernukkitx.api.UnintendedClientBehaviour;
 import org.powernukkitx.api.UsedByReflection;
 import org.powernukkitx.block.Block;
+import org.powernukkitx.block.BlockAir;
 import org.powernukkitx.block.BlockBed;
 import org.powernukkitx.block.BlockEndPortal;
 import org.powernukkitx.block.BlockID;
@@ -109,6 +113,7 @@ import org.powernukkitx.event.entity.EntityDamageEvent.DamageCause;
 import org.powernukkitx.event.entity.EntityPortalEnterEvent;
 import org.powernukkitx.event.entity.EntityPortalEnterEvent.PortalType;
 import org.powernukkitx.event.entity.ProjectileLaunchEvent;
+import org.powernukkitx.event.inventory.InventoryCloseEvent;
 import org.powernukkitx.event.inventory.InventoryPickupArrowEvent;
 import org.powernukkitx.event.inventory.InventoryPickupTridentEvent;
 import org.powernukkitx.event.player.*;
@@ -124,14 +129,16 @@ import org.powernukkitx.inventory.EntityHandItem;
 import org.powernukkitx.inventory.HumanInventory;
 import org.powernukkitx.inventory.Inventory;
 import org.powernukkitx.inventory.PlayerCursorInventory;
+import org.powernukkitx.inventory.StructBlockInventory;
 import org.powernukkitx.inventory.fake.FakeInventory;
 import org.powernukkitx.inventory.fake.FakeInventoryType;
 import org.powernukkitx.item.Item;
 import org.powernukkitx.item.ItemArmor;
 import org.powernukkitx.item.ItemArrow;
-import org.powernukkitx.item.ItemBundle;
 import org.powernukkitx.item.ItemID;
 import org.powernukkitx.item.ItemTool;
+import org.powernukkitx.item.StorageItem;
+import org.powernukkitx.item.customitem.ItemDataDriven;
 import org.powernukkitx.item.enchantment.Enchantment;
 import org.powernukkitx.lang.CommandOutputContainer;
 import org.powernukkitx.lang.LangCode;
@@ -145,6 +152,7 @@ import org.powernukkitx.level.MusicRepeatMode;
 import org.powernukkitx.level.PlayerChunkManager;
 import org.powernukkitx.level.Position;
 import org.powernukkitx.level.Sound;
+import org.powernukkitx.level.format.Chunk;
 import org.powernukkitx.level.format.IChunk;
 import org.powernukkitx.level.particle.BreakBlockParticle;
 import org.powernukkitx.level.vibration.VibrationEvent;
@@ -159,12 +167,14 @@ import org.powernukkitx.math.Vector3;
 import org.powernukkitx.metadata.MetadataValue;
 import org.powernukkitx.nbt.tag.ByteTag;
 import org.powernukkitx.nbt.tag.CompoundTag;
-import org.powernukkitx.nbt.tag.DoubleTag;
 import org.powernukkitx.nbt.tag.FloatTag;
 import org.powernukkitx.nbt.tag.ListTag;
 import org.powernukkitx.nbt.tag.StringTag;
+import org.powernukkitx.nbt.tag.Tag;
+import org.powernukkitx.network.FlushablePeer;
 import org.powernukkitx.network.primitiveshape.PrimitiveShapes;
 import org.powernukkitx.network.process.PacketHandler;
+import org.powernukkitx.network.process.PlayerSessionHolder;
 import org.powernukkitx.network.process.auth.ClientChainData;
 import org.powernukkitx.permission.PermissibleBase;
 import org.powernukkitx.permission.Permission;
@@ -190,7 +200,6 @@ import org.powernukkitx.utils.DummyBossBar;
 import org.powernukkitx.utils.Identifier;
 import org.powernukkitx.utils.ItemHelper;
 import org.powernukkitx.utils.PortalHelper;
-import org.powernukkitx.utils.SkinConverter;
 import org.powernukkitx.utils.TextFormat;
 import org.powernukkitx.utils.Utils;
 
@@ -234,12 +243,20 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     public static final int PERMISSION_MEMBER = 1;
     public static final int PERMISSION_VISITOR = 0;
     private static final byte PLAYER_FLAG_SLEEP = 0x2;
+    private static final double CREATIVE_BLOCK_REACH = 13;
+    private static final double SURVIVAL_BLOCK_REACH = 7;
     private static final long POST_TELEPORT_GRACE_MS = 1000L;
+    private static final int INITIAL_CHUNK_RADIUS = 4;
+    private static final int MIN_CLIENT_REQUESTED_CHUNK_RADIUS = 5;
+    private static final int INITIAL_SPAWN_CHUNK_LIMIT = 94;
+    private static final int MAX_TICK_FAILURES = 20;
+    private static final int TICK_FAILURE_WINDOW = 20;
     /// static fields
     public boolean playedBefore;
     public boolean spawned = false;
+    public boolean motionSent;
     public volatile boolean locallyInitialized = false;
-    public boolean loggedIn = false;
+    public volatile boolean loggedIn = false;
     public final HashSet<String> achievements = new HashSet<>();
     public int gamemode;
     public long lastBreak;
@@ -253,17 +270,16 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      * Block direction of player breaking
      */
     public BlockFace breakingBlockFace = null;
-    public int pickedXPOrb = 0;
     public EntityFishingHook fishing = null;
     public long lastSkinChange;
     protected long breakingBlockTime = 0;
     protected double blockBreakProgress = 0;
     protected int lastSentBreakTick = 0;
+    private static final double MAX_BLOCK_BREAK_SECONDS = 300.0;
     protected final BedrockServerSession session;
     protected final InetSocketAddress rawSocketAddress;
     protected final Map<UUID, Player> hiddenPlayers = new HashMap<>();
     protected final Set<UUID> hiddenFromPlayerList = new HashSet<>();
-    protected final int chunksPerTick;
     protected final int spawnThreshold;
     protected int messageLimitCounter = 2;
     protected AtomicBoolean connected = new AtomicBoolean(true);
@@ -280,6 +296,20 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     private long lastChunkOrderRunMillis;
     protected Vector3 newPosition = null;
     protected int chunkRadius;
+    protected int clientRequestedChunkRadius;
+    protected boolean initialRespawnSearchSent;
+    protected boolean initialRespawnReady;
+    private static final RideableComponent PARROT_SHOULDERS =
+            new RideableComponent(0, true,
+                    RideableComponent.DismountMode.DEFAULT,
+                    Set.of("parrot_tame"), "", 0, true, true, 2,
+                    List.of(
+                            new RideableComponent.Seat(0, 0,
+                                    new org.powernukkitx.math.Vector3f(0.4f, -0.2f, -0.1f), 0f, null, null, null),
+                            new RideableComponent.Seat(1, 2,
+                                    new org.powernukkitx.math.Vector3f(-0.4f, -0.2f, -0.1f), 0f, null, null, null)));
+
+    protected Position initialRespawnPosition;
     protected int viewDistance;
     protected Position spawnPoint;
     protected SpawnPointType spawnPointType;
@@ -290,6 +320,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     @Getter
     @Setter
     protected Position pendingRespawnPosition;
+    protected Level pendingEndPortalDestination;
     protected boolean suppressHealthAttributePacket;
     /**
      * Represents the number of ticks the player has passed through the air.
@@ -299,7 +330,13 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     protected float horizontalFlySpeed = DEFAULT_FLY_SPEED;
     protected float verticalFlySpeed = 1F;
     protected AdventureSettings adventureSettings;
-    private final PlayerCamera camera = new PlayerCamera(this);
+    protected CompoundTag pnxExtraNbt = new CompoundTag();
+    protected CompoundTag customNbt = new CompoundTag();
+    protected boolean pnxExtraDirty;
+    protected boolean customDirty;
+    private boolean pnxExtraNbtExposed;
+    private boolean customNbtExposed;
+    protected final PlayerCamera camera = new PlayerCamera(this);
     protected boolean checkMovement = true;
     protected PlayerFood foodData = null;
     protected boolean enableClientCommand = true;
@@ -323,6 +360,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      * drained in arrival order at the start of {@link #onUpdate}. See {@link #handlePacket}.
      */
     protected final Queue<BedrockPacket> inboundPackets = PlatformDependent.newMpscQueue();
+    private final AtomicBoolean inboundSignalled = new AtomicBoolean();
+    private @Nullable Server.PreloadedPlayerData preloadedPlayerData;
     private Consumer<BedrockPacket> inboundProcessor;
     protected volatile String pendingClose;
     private final AtomicReference<Locale> locale = new AtomicReference<>(null);
@@ -333,6 +372,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     private int exp = 0;
     private int expLevel = 0;
     private int enchSeed;
+    private int tickFailures;
+    private int lastTickFailure;
     private final int loaderId;
     private BlockVector3 lastBreakPosition = new BlockVector3();
     private boolean hasSeenCredits;
@@ -379,6 +420,10 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     @Getter
     protected final PlayerChunkManager playerChunkManager;
     private boolean needDimensionChangeACK = false;
+    /**
+     * The level whose tick last updated this player. See {@link #isPreviousLevelStillTicking()}.
+     */
+    private volatile Level lastTickLevel;
     private Boolean openSignFront = null;
     protected Boolean flySneaking = false;
     // lastUseItem System and item cooldown
@@ -387,7 +432,6 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     private static final int FERTILIZER_USE_COOLDOWN = 4;
     private int lastFertilizerUseTick = Integer.MIN_VALUE;
     @Getter
-    @Setter
     protected Item lastUsedItem = null;
 
     // inventory system
@@ -456,13 +500,13 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         this.socketAddress = (InetSocketAddress) this.getSession().getSocketAddress();
         this.rawSocketAddress = socketAddress;
         this.loaderId = Level.generateChunkLoaderId(this);
-        this.chunksPerTick = this.server.getSettings().chunkSettings().perTickSend();
         this.spawnThreshold = this.server.getSettings().chunkSettings().spawnThreshold();
         this.spawnPoint = null;
         this.gamemode = this.server.getGamemode();
         this.setLevel(this.server.getDefaultLevel());
         this.viewDistance = this.server.getViewDistance();
-        this.chunkRadius = viewDistance;
+        this.chunkRadius = INITIAL_CHUNK_RADIUS;
+        this.clientRequestedChunkRadius = 0;
         this.boundingBox = new SimpleAxisAlignedBB(0, 0, 0, 0, 0, 0);
         this.lastSkinChange = -1;
         this.playerChunkManager = new PlayerChunkManager(this);
@@ -491,6 +535,17 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     }
 
     /**
+     * Writes the packets queued for this player right away instead of on the session's own timer,
+     * see {@link FlushablePeer}. Safe to call from any thread.
+     */
+    @ApiStatus.Internal
+    public void flushOutbound() {
+        if (this.session.getPeer() instanceof FlushablePeer peer) {
+            peer.flushQueued();
+        }
+    }
+
+    /**
      * Converts the server-side game mode to a network packet-compatible game mode ID
      * This method addresses the discrepancy where NK Observer Mode has an ID of 3, while the original ID is 6
      *
@@ -501,6 +556,27 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         return gamemode != SPECTATOR ? gamemode : GameType.SPECTATOR.ordinal();
     }
 
+    /**
+     * Converts a server-side game mode to its persisted Bedrock game mode ID.
+     *
+     * @param gamemode server-side game mode
+     * @return persisted game mode ID
+     */
+    public static int toStorageGamemode(int gamemode) {
+        return toNetworkGamemode(gamemode);
+    }
+
+    /**
+     * Converts a persisted Bedrock game mode ID to the server-side representation.
+     *
+     * @param gamemode persisted game mode ID
+     * @return server-side game mode
+     */
+    public static int fromStorageGamemode(int gamemode) {
+        if (gamemode == GameType.SPECTATOR.ordinal()) return SPECTATOR;
+        return gamemode >= SURVIVAL && gamemode <= ADVENTURE ? gamemode : SURVIVAL;
+    }
+
     protected void onBlockBreakContinue(Vector3 pos, BlockFace face) {
         if (this.isBreakingBlock()) {
             var time = System.currentTimeMillis();
@@ -509,6 +585,15 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             if (this.breakingBlock instanceof CustomBlock customBlock) {
                 miningTimeRequired = customBlock.breakTime(this.inventory.getItemInMainHand(), this);
             } else miningTimeRequired = this.breakingBlock.calculateBreakTime(this.inventory.getItemInMainHand(), this);
+
+            if (!(miningTimeRequired > 0)) {
+                this.resetBlockBreak();
+                return;
+            }
+            if (!this.isBreakStillValid(pos, miningTimeRequired)) {
+                this.onBlockBreakAbort(pos);
+                return;
+            }
 
             if (miningTimeRequired > 0) {
                 int breakTick = Math.max(1, (int) Math.ceil(miningTimeRequired * 20));
@@ -561,6 +646,9 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             return;
         }
 
+        if (!this.canInteract(pos.add(0.5, 0.5, 0.5), this.isCreative() ? 13 : 7)) {
+            return;
+        }
 
         Block target = this.level.getBlock(pos);
         PlayerInteractEvent playerInteractEvent = new PlayerInteractEvent(this, this.inventory.getItemInMainHand(), target, face,
@@ -579,9 +667,14 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         target.onTouch(pos, this.getInventory().getItemInMainHand(), face, 0, 0, 0, this, playerInteractEvent.getAction());
 
         Block block = target.getSide(face);
-        if (block.getId().equals(Block.FIRE) || block.getId().equals(BlockID.SOUL_FIRE)) {
-            this.level.setBlock(block, Block.get(BlockID.AIR), true);
-            this.level.addLevelSoundEvent(block, SoundEvent.EXTINGUISH_FIRE);
+        Block fire = getFireAt(target, face);
+        if (fire != null) {
+            if (this.canInteract(fire.add(0.5, 0.5, 0.5), this.isCreative() ? 13 : 7) && fire.isBlockChangeAllowed(this)) {
+                extinguishFire(fire);
+            } else {
+                this.getLevel().sendBlocks(new Player[]{this}, new Block[]{fire}, UpdateBlockPacket.FLAG_ALL_PRIORITY, 0);
+            }
+            resetBlockBreak();
             return;
         }
 
@@ -631,6 +724,23 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         this.lastBreakPosition = blockPos;
     }
 
+    private boolean isBreakStillValid(Vector3 pos, double miningTimeRequired) {
+        if (!this.spawned || !this.isAlive()) {
+            return false;
+        }
+        if (!Double.isFinite(miningTimeRequired) || miningTimeRequired > MAX_BLOCK_BREAK_SECONDS) {
+            return false;
+        }
+        if (this.breakingBlock.getLevel() != this.level) {
+            return false;
+        }
+        if (!this.canInteract(pos.add(0.5, 0.5, 0.5), this.isCreative() ? 13 : 7)) {
+            return false;
+        }
+        Block current = this.level.getBlock(this.breakingBlock, false);
+        return current.getId().equals(this.breakingBlock.getId());
+    }
+
     protected void resetBlockBreak() {
         this.blockBreakProgress = 0;
         this.breakingBlock = null;
@@ -656,7 +766,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         Item handItem = this.getInventory().getItemInMainHand();
         Item clone = handItem.clone();
 
-        boolean canInteract = this.canInteract(blockPos.add(0.5, 0.5, 0.5), this.isCreative() ? 13 : 7);
+        boolean canInteract = this.canInteract(blockPos.add(0.5, 0.5, 0.5));
         if (canInteract) {
             handItem = this.level.useBreakOn(blockPos.asVector3(), face, handItem, this, true);
             if (handItem != null && this.isSurvival()) {
@@ -667,7 +777,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
                 }
 
                 if (Objects.equals(clone.getId(), handItem.getId()) || handItem.isNull()) {
-                    inventory.setItemInMainHand(handItem, false);
+                    inventory.setItemInMainHand(handItem, handItem instanceof ItemDataDriven);
                 } else {
                     log.debug("Tried to set item {} but {} had item {} in their hand slot", handItem.getId(), this.getName(), clone.getId());
                 }
@@ -723,28 +833,43 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     @Override
     protected void initEntity() {
         super.initEntity();
-        Level level = null;
         final CompoundTag nbtMap = this.getNbt();
-        if (this.nbt.contains("SpawnLevel")) {
-            level = this.server.getLevelByName(nbtMap.getString("SpawnLevel"));
-        } else level = Server.getInstance().getDefaultLevel();
-        if (this.nbt.contains("SpawnX") && this.nbt.contains("SpawnY") && this.nbt.contains("SpawnZ")) {
-            this.spawnPoint = new Position(nbtMap.getInt("SpawnX"), nbtMap.getInt("SpawnY"), nbtMap.getInt("SpawnZ"), level);
+        this.wardenWarningData.load(nbtMap);
+        Level level = this.pnxExtraNbt.containsString("SpawnLevel") ? this.server.getLevelByName(this.pnxExtraNbt.getString("SpawnLevel")) : null;
+
+        if (level == null) {
+            int spawnDimension = nbtMap.getInt("SpawnDimension", 3);
+
+            for (Level candidate : this.server.getLevels().values()) {
+                if (candidate.getDimension() == spawnDimension) {
+                    level = candidate;
+                    break;
+                }
+            }
+        }
+
+        if (level == null) level = Server.getInstance().getDefaultLevel();
+
+        boolean hasSpawn =
+                nbtMap.getInt("SpawnDimension", 3) != 3 &&
+                nbtMap.getInt("SpawnX", Integer.MIN_VALUE) != Integer.MIN_VALUE &&
+                nbtMap.getInt("SpawnY", Integer.MIN_VALUE) != Integer.MIN_VALUE &&
+                nbtMap.getInt("SpawnZ", Integer.MIN_VALUE) != Integer.MIN_VALUE;
+
+        if (hasSpawn) {
+            this.spawnPoint = new Position(
+                    nbtMap.getInt("SpawnX"),
+                    nbtMap.getInt("SpawnY"),
+                    nbtMap.getInt("SpawnZ"),
+                    level
+            );
         } else {
             this.spawnPoint = level.getSafeSpawn();
-            log.info("Player {} cannot find the saved spawnpoint, reset the spawnpoint to {} {} {} / {}", this.getName(), this.spawnPoint.x, this.spawnPoint.y, this.spawnPoint.z, this.spawnPoint.getLevel().getName());
         }
+
         setDataFlag(ActorFlags.HIDDEN_WHEN_INVISIBLE);
         setDataFlag(ActorFlags.PUSH_TOWARDS_CLOSEST_SPACE);
         this.addDefaultWindows();
-        this.loggedIn = true;
-
-        this.nbt.remove("SpawnBlockLevel");
-        if (this.nbt.contains("SpawnBlockPositionX") && this.nbt.contains("SpawnBlockPositionY") && this.nbt.contains("SpawnBlockPositionZ")) {
-            this.nbt.remove("SpawnBlockPositionX");
-            this.nbt.remove("SpawnBlockPositionY");
-            this.nbt.remove("SpawnBlockPositionZ");
-        }
     }
 
     /**
@@ -755,7 +880,6 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
 
         this.syncAvailableCommands();
         this.sendInitialInventoryOptions();
-        this.sendInitialRespawnSequence();
         this.resetInventory();
 
         this.noDamageTicks = 60;
@@ -814,17 +938,15 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         this.sendPlayStatus(PlayStatus.PLAYER_SPAWN, true);
         log.debug("Sent PlayStatus.PLAYER_SPAWN to {}, waiting for init packet", getName());
 
-        // Initialize the client before transferring the player to prevent falling (x)
-        // Falling is already handled since immobile is set
-        Location pos;
-        if (this.server.getSettings().baseSettings().safeSpawn() && (this.gamemode & 0x01) == 0) {
-            pos = this.level.getSafeSpawn(this).getLocation();
-            pos.yaw = this.yaw;
-            pos.pitch = this.pitch;
-        } else {
-            pos = new Location(this.x, this.y, this.z, this.yaw, this.pitch, this.level);
-        }
+        final Position initialSpawnPosition = this.resolveInitialRespawnPosition();
+        final Location pos = initialSpawnPosition.getLocation();
+
+        pos.yaw = this.yaw;
+        pos.pitch = this.pitch;
+
         this.teleport(pos, TeleportCause.PLAYER_SPAWN, false);
+
+        this.initialRespawnPosition = null;
     }
 
     @Override
@@ -899,12 +1021,12 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         if (endPortal) {//handle endPortal teleport
             if (!inEndPortal) {
                 inEndPortal = true;
-                if (this.getRiding() == null && this.getPassengers().isEmpty()) {
+                if (this.getRiding() == null && releaseShoulderParrots() && this.getPassengers().isEmpty()) {
                     EntityPortalEnterEvent ev = new EntityPortalEnterEvent(this, PortalType.END);
                     getServer().getPluginManager().callEvent(ev);
 
                     if (!ev.isCancelled()) {
-                        final Position newPos = PortalHelper.convertPosBetweenEndAndOverworld(this);
+                        final Position newPos = PortalHelper.convertPosBetweenEndAndOverworld(this, ev.getDestinationLevel());
                         if (newPos != null) {
                             if (newPos.getLevel().getDimension() == Level.DIMENSION_THE_END) {
                                 if (teleport(newPos, TeleportCause.END_PORTAL)) {
@@ -917,13 +1039,14 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
                                         }
                                     }, 5);
                                 }
-                            } else {
-                                if (!this.hasSeenCredits && !this.showingCredits) {
-                                    PlayerShowCreditsEvent playerShowCreditsEvent = new PlayerShowCreditsEvent(this);
-                                    this.getServer().getPluginManager().callEvent(playerShowCreditsEvent);
-                                    if (!playerShowCreditsEvent.isCancelled()) {
-                                        this.showCredits();
-                                    }
+                            } else if (this.hasSeenCredits) {
+                                teleport(newPos, TeleportCause.END_PORTAL);
+                            } else if (!this.showingCredits) {
+                                PlayerShowCreditsEvent playerShowCreditsEvent = new PlayerShowCreditsEvent(this);
+                                this.getServer().getPluginManager().callEvent(playerShowCreditsEvent);
+                                if (!playerShowCreditsEvent.isCancelled()) {
+                                    this.pendingEndPortalDestination = ev.getDestinationLevel();
+                                    this.showCredits();
                                 }
                             }
                         }
@@ -963,9 +1086,13 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         return getLocation();
     }
 
+    private static boolean isMovementChunkReady(IChunk chunk) {
+        return chunk instanceof Chunk concreteChunk && concreteChunk.isGenerationComplete() && concreteChunk.isAvailable();
+    }
+
     protected void handleMovement(Location clientPos) {
         if (!this.firstMove
-                && this.chunk != null && this.chunk.getChunkState().canSend()
+                && isMovementChunkReady(this.chunk)
                 && clientPos.x == this.x && clientPos.y == this.y && clientPos.z == this.z
                 && clientPos.yaw == this.yaw && clientPos.pitch == this.pitch && clientPos.headYaw == this.headYaw) {
             return;
@@ -974,14 +1101,15 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         if (this.firstMove) this.firstMove = false;
         boolean invalidMotion = false;
         var revertPos = this.getLocation().clone();
-        double distance = clientPos.distanceSquared(this);
+        double distanceSquared = clientPos.distanceSquared(this);
         //before check
-        if (isCheckingMovement() && distance > 128) {
+        if (isCheckingMovement() && distanceSquared > 128) {
             invalidMotion = true;
-        } else if (this.chunk == null || !chunk.getChunkState().canSend()) {
+        } else if (!isMovementChunkReady(this.chunk)) {
             IChunk chunk = this.level.getChunk(clientPos.getChunkX(), clientPos.getChunkZ(), false);
             this.chunk = chunk;
-            if (this.chunk == null || !chunk.getChunkState().canSend()) {
+
+            if (!isMovementChunkReady(this.chunk)) {
                 invalidMotion = true;
                 this.nextChunkOrderRun = 0;
                 if (this.chunk != null) {
@@ -1078,7 +1206,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             this.speed.setComponents(last.x - now.x, last.y - now.y, last.z - now.z);
         }
 
-        handleLogicInMove(invalidMotion, distance);
+        handleLogicInMove(invalidMotion, now.x - last.x, now.y - last.y, now.z - last.z);
 
         //if plugin cancels move
         if (invalidMotion) {
@@ -1086,7 +1214,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             this.revertClientMotion(revertPos);
             this.resetClientMovement();
         } else {
-            if (distance != 0 && this.nextChunkOrderRun > 20) {
+            if (distanceSquared != 0 && this.nextChunkOrderRun > 20) {
                 this.nextChunkOrderRun = 20;
             }
         }
@@ -1111,7 +1239,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         if (riding == null) return;
 
         MovePlayerPacket pk = new MovePlayerPacket();
-        pk.setPlayerRuntimeID(this.id);
+        pk.setPlayerRuntimeID(this.runtimeId());
         pk.setPosition(Vector3f.from(
             (float) this.x,
             (float) this.y,
@@ -1124,7 +1252,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         ));
         pk.setPositionMode(PositionMode.ONLY_HEAD_ROT);
         pk.setOnGround(this.onGround);
-        pk.setRidingRuntimeID(riding.getId());
+        pk.setRidingRuntimeID(riding.runtimeId());
+        pk.setRidingRuntimeID(riding.runtimeId());
         pk.setTick(this.getServer().getTick());
 
         Set<Player> viewers = new HashSet<>();
@@ -1141,6 +1270,17 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         viewers.remove(this);
 
         Server.broadcastPacket(viewers, pk);
+    }
+
+    /**
+     * Hands over player data read off the level thread before this player was created, so
+     * {@link #processLogin()} does not read storage itself. Ignored when it is stale by then.
+     *
+     * @param preloaded the preloaded data, or {@code null} to read storage during login
+     */
+    @ApiStatus.Internal
+    public void setPreloadedPlayerData(@Nullable Server.PreloadedPlayerData preloaded) {
+        this.preloadedPlayerData = preloaded;
     }
 
     /**
@@ -1166,7 +1306,22 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     protected void handlePacket(BedrockPacket packet) {
         if (!this.inboundPackets.offer(packet)) {
             log.warn("Failed to enqueue inbound packet {} for player {}", packet.getClass().getSimpleName(), this.getName());
+            return;
         }
+        this.server.onInboundQueued(this);
+    }
+
+    /**
+     * Marks this player as waiting for the server's idle inbound handling.
+     *
+     * @return whether it was not marked yet, so the caller has to queue it
+     */
+    boolean claimInboundSignal() {
+        return this.inboundSignalled.compareAndSet(false, true);
+    }
+
+    void releaseInboundSignal() {
+        this.inboundSignalled.set(false);
     }
 
     protected void drainInboundPackets() {
@@ -1174,8 +1329,10 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         if (processor == null) {
             return;
         }
+        // A handler may move this player to another level
+        final Level owner = this.level;
         BedrockPacket packet;
-        while ((packet = this.inboundPackets.poll()) != null) {
+        while (this.level == owner && (packet = this.inboundPackets.poll()) != null) {
             try {
                 processor.accept(packet);
             } catch (Exception e) {
@@ -1192,6 +1349,16 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      */
     public void requestClose(String reason) {
         this.pendingClose = reason;
+    }
+
+    private boolean closeIfRequested() {
+        final String closeReason = this.pendingClose;
+        if (closeReason == null) {
+            return false;
+        }
+        this.pendingClose = null;
+        this.close(closeReason);
+        return true;
     }
 
     /**
@@ -1229,30 +1396,31 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     }
 
 
-    protected void handleLogicInMove(boolean invalidMotion, double distance) {
+    /**
+     * @deprecated Use the overload that receives each movement component so liquid movement can use its proper axis.
+     */
+    @Deprecated
+    protected void handleLogicInMove(boolean invalidMotion, double squaredDistance) {
+        handleLogicInMove(invalidMotion, Math.sqrt(Math.max(0.0, squaredDistance)), 0.0, 0.0);
+    }
+
+    protected void handleLogicInMove(boolean invalidMotion, double deltaX, double deltaY, double deltaZ) {
         if (!invalidMotion) {
             boolean recentlyTeleported = lastTeleportMessage != null
                     && System.currentTimeMillis() - lastTeleportMessage.right() < POST_TELEPORT_GRACE_MS;
             //Handling saturation updates
             if (this.getFoodData().isEnabled() && this.getServer().getDifficulty() > 0 && !recentlyTeleported) {
-                //UpdateFoodExpLevel
-                if (distance >= 0.05) {
-                    double jump = 0;
-                    double swimming = this.isInsideOfWater() ? 0.01 * distance : 0;
-                    double distance2 = distance;
-                    if (swimming != 0) distance2 = 0;
-                    if (this.isSprinting()) {  //Running
-                        if (this.inAirTicks == 3 && swimming == 0) {
-                            jump = 0.2;
-                        }
-                        this.getFoodData().exhaust(0.1 * distance2 + jump + swimming);
-                    } else {
-                        if (this.inAirTicks == 3 && swimming == 0) {
-                            jump = 0.05;
-                        }
-                        this.getFoodData().exhaust(jump + swimming);
-                    }
+                boolean underWater = this.isInsideOfWater();
+                boolean inWater = this.isTouchingWater();
+                double movement = calculateMovementExhaustion(
+                        deltaX, deltaY, deltaZ,
+                        underWater, inWater, this.isOnGround(), this.isSprinting(), this.riding != null
+                );
+                double jump = 0.0;
+                if (this.inAirTicks == 3 && !underWater) {
+                    jump = this.isSprinting() ? 0.2 : 0.05;
                 }
+                this.getFoodData().exhaust(movement + jump);
             }
 
             if (this.isOnGround()) {
@@ -1297,6 +1465,31 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         }
     }
 
+    static double calculateMovementExhaustion(double deltaX, double deltaY, double deltaZ,
+                                              boolean underWater, boolean inWater, boolean onGround,
+                                              boolean sprinting, boolean riding) {
+        if (riding) {
+            return 0.0;
+        }
+
+        float x = (float) deltaX;
+        float y = (float) deltaY;
+        float z = (float) deltaZ;
+        float distance3D = (float) Math.sqrt(x * x + y * y + z * z);
+        float distanceXZ = (float) Math.sqrt(x * x + z * z);
+
+        if (underWater) {
+            return distance3D * 0.01f;
+        }
+        if (inWater) {
+            return distanceXZ * 0.01f;
+        }
+        if (onGround && sprinting) {
+            return distanceXZ * 0.1f;
+        }
+        return 0.0;
+    }
+
     protected void resetClientMovement() {
         this.newPosition = null;
         this.positionChanged = false;
@@ -1320,9 +1513,59 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     }
 
     /**
+     * @param block the block to test
+     * @return true if the block is a fire block
+     */
+    public static boolean isFire(Block block) {
+        return block.getId().equals(BlockID.FIRE) || block.getId().equals(BlockID.SOUL_FIRE);
+    }
+
+    /**
+     * Resolves the fire block a hit refers to: either the hit block itself, or the one on the
+     * given face of it.
+     *
+     * @param target the block that was hit
+     * @param face   the face that was hit
+     * @return the fire block, or null if neither is fire
+     */
+    @Nullable
+    public static Block getFireAt(Block target, BlockFace face) {
+        if (isFire(target)) {
+            return target;
+        }
+        Block side = target.getSide(face);
+        return isFire(side) ? side : null;
+    }
+
+    /**
+     * Replaces the given fire block with air and plays the extinguish sound.
+     *
+     * @param fire the fire block to extinguish
+     */
+    public void extinguishFire(Block fire) {
+        Level fireLevel = fire.getLevel();
+        fireLevel.setBlock(fire, Block.get(BlockID.AIR), true);
+        fireLevel.addLevelSoundEvent(fire, SoundEvent.EXTINGUISH_FIRE);
+    }
+
+    /**
      * Processing execution in LoginPacket
      */
+    private Attribute requirePersistentAttribute(int attributeId) {
+        Attribute attribute = this.attributes.get(attributeId);
+
+        if (attribute == null) {
+            throw new IllegalStateException("Canonical player data is missing attribute " + Attribute.getAttribute(attributeId).getName() + " for " + this.uuid);
+        }
+
+        return attribute;
+    }
+
     public void processLogin() {
+        if (!this.connected.get()) {
+            return;
+        }
+
         if (this.hasPermission(Server.BROADCAST_CHANNEL_USERS)) {
             this.server.getPluginManager().subscribeToPermission(Server.BROADCAST_CHANNEL_USERS, this);
         }
@@ -1341,14 +1584,37 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         if (oldPlayer != null) {
             oldPlayer.saveNBT();
             nbt = oldPlayer.getNbt();
+            this.pnxExtraNbt = oldPlayer.pnxExtraNbt.copy();
+            this.customNbt = oldPlayer.customNbt.copy();
+            this.pnxExtraDirty = oldPlayer.pnxExtraDirty;
+            this.customDirty = oldPlayer.customDirty;
             oldPlayer.close("disconnectionScreen.loggedinOtherLocation");
         } else {
-            boolean existData = Server.getInstance().hasOfflinePlayerData(this.getName());
-            if (existData) {
-                nbt = this.server.getOfflinePlayerData(this.getName(), false);
+            final Server.PreloadedPlayerData preloaded = this.preloadedPlayerData;
+            this.preloadedPlayerData = null;
+
+            Server.PlayerDataRecord playerData;
+            if (preloaded != null && preloaded.uuid().equals(this.uuid)) {
+                final Server.PlayerDataRecord resolved = this.server.resolvePreloadedPlayerData(preloaded);
+                playerData = resolved != null ? resolved : this.server.createPlayerData(this.uuid);
             } else {
-                nbt = this.server.getOfflinePlayerData(this.uuid, true);
+                // A save of an earlier session may still be queued, and reading before it lands would
+                // bring back the state from before it
+                this.server.awaitPlayerDataWrites(this.uuid);
+                playerData = this.server.getOfflinePlayerDataRecord(this.uuid, true);
             }
+
+            if (playerData == null) {
+                nbt = null;
+                this.pnxExtraNbt = new CompoundTag();
+                this.customNbt = new CompoundTag();
+            } else {
+                nbt = playerData.nbt();
+                this.pnxExtraNbt = playerData.pnxExtra();
+                this.customNbt = playerData.custom();
+            }
+            this.pnxExtraDirty = false;
+            this.customDirty = false;
         }
 
         if (nbt == null) {
@@ -1358,38 +1624,46 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
 
         server.updateName(this.info);
 
-        this.playedBefore = (nbt.getLong("lastPlayed") - nbt.getLong("firstPlayed")) > 1;
+        if (!this.getName().equals(this.pnxExtraNbt.getString("NameTag"))) {
+            this.pnxExtraNbt.putString("NameTag", this.getName());
+            this.pnxExtraDirty = true;
+        }
 
+        this.playedBefore = (this.pnxExtraNbt.getLong("lastPlayed") - this.pnxExtraNbt.getLong("firstPlayed")) > 1;
 
-        nbt.putString("NameTag", this.getName());
-
-        int exp = nbt.getInt("EXP");
-        int expLevel = nbt.getInt("expLevel");
+        int expLevel = Math.max(0, nbt.getInt("PlayerLevel"));
+        int exp = calculateExperienceFromProgress(nbt.getFloat("PlayerLevelProgress"), expLevel);
         this.setExperience(exp, expLevel);
 
-        this.gamemode = nbt.getInt("playerGameType") & 0x03;
+        this.gamemode = fromStorageGamemode(nbt.getInt("PlayerGameMode"));
         if (this.server.getForceGamemode()) {
             this.gamemode = this.server.getGamemode();
-            nbt.putInt("playerGameType", this.gamemode);
+            nbt.putInt("PlayerGameMode", toStorageGamemode(this.gamemode));
         }
 
         this.adventureSettings = new AdventureSettings(this);
         this.adventureSettings.init(nbt);
 
-        Level level;
-        if ((level = this.server.getLevelByName(nbt.getString("Level"))) == null) {
-            this.setLevel(this.server.getDefaultLevel());
-            nbt.putString("Level", this.level.getName());
-            Position spawnLocation = this.level.getSafeSpawn();
-            nbt.putList("Pos", new ListTag<DoubleTag>()
-                .add(new DoubleTag(spawnLocation.x))
-                .add(new DoubleTag(spawnLocation.y))
-                .add(new DoubleTag(spawnLocation.z)));
-        } else {
-            this.setLevel(level);
+        Level level = this.pnxExtraNbt.containsString("Level") ? this.server.getLevelByName(this.pnxExtraNbt.getString("Level")) : null;
+
+        if (level == null) {
+            level = this.server.getDefaultLevel();
+            Position spawnLocation = level.getSafeSpawn();
+            nbt.putList("Pos", new ListTag<FloatTag>()
+                .add(new FloatTag((float) spawnLocation.x))
+                .add(new FloatTag((float) spawnLocation.y))
+                .add(new FloatTag((float) spawnLocation.z)));
         }
 
-        for (var e : nbt.getCompound("Achievements").getEntrySet()) {
+        this.setLevel(level);
+        nbt.putInt("DimensionId", level.getDimension());
+
+        if (!level.getName().equals(this.pnxExtraNbt.getString("Level"))) {
+            this.pnxExtraNbt.putString("Level", level.getName());
+            this.pnxExtraDirty = true;
+        }
+
+        for (var e : this.pnxExtraNbt.getCompound("Achievements").getEntrySet()) {
             if (!(e.getValue() instanceof ByteTag)) {
                 continue;
             }
@@ -1399,40 +1673,54 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             }
         }
 
-        nbt.putLong("lastPlayed", System.currentTimeMillis() / 1000);
-
-        UUID uuid = getUniqueId();
-        nbt.putLong("UUIDLeast", uuid.getLeastSignificantBits());
-        nbt.putLong("UUIDMost", uuid.getMostSignificantBits());
+        this.pnxExtraNbt.putLong("lastPlayed", System.currentTimeMillis() / 1000);
+        this.pnxExtraDirty = true;
 
         if (this.server.getAutoSave()) {
-            this.server.saveOfflinePlayerData(this.uuid, nbt, true);
+            this.server.saveOfflinePlayerData(this.uuid, nbt, this.takePnxExtraSaveSnapshot(), this.takeCustomSaveSnapshot(), true);
         }
 
-        ListTag<DoubleTag> posList = nbt.getList("Pos", DoubleTag.class);
+        ListTag<FloatTag> posList = nbt.getList("Pos", FloatTag.class);
+
+        if (!this.connected.get()) return;
 
         super.init(this.level.getChunk((int) posList.get(0).data >> 4, (int) posList.get(2).data >> 4, true), nbt);
 
-        if (!this.nbt.contains("foodLevel")) {
-            this.nbt.putInt("foodLevel", 20);
+        if (!this.connected.get()) {
+            if (this.chunk != null) {
+                this.chunk.removeEntity(this);
+            }
+            this.level.removeEntity(this);
+            return;
         }
-        int foodLevel = this.nbt.getInt("foodLevel");
-        if (!this.nbt.contains("foodSaturationLevel")) {
-            this.nbt.putFloat("foodSaturationLevel", 5.0f);
-        }
-        float foodSaturationLevel = this.nbt.getFloat("foodSaturationLevel");
-        this.foodData = new PlayerFood(this, foodLevel, foodSaturationLevel);
+
+        Attribute healthAttribute = this.requirePersistentAttribute(Attribute.HEALTH);
+        Attribute absorptionAttribute = this.requirePersistentAttribute(Attribute.ABSORPTION);
+        Attribute hungerAttribute = this.requirePersistentAttribute(Attribute.FOOD);
+        Attribute saturationAttribute = this.requirePersistentAttribute(Attribute.SATURATION);
+        Attribute exhaustionAttribute = this.requirePersistentAttribute(Attribute.EXHAUSTION);
+
+        super.setHealthMax(Math.max(1, Math.round(healthAttribute.getMaxValue())));
+        this.health = Math.max(0f, Math.min(healthAttribute.getValue(), this.getHealthMax()));
+        this.absorption = absorptionAttribute.getValue();
+        this.setDataProperty(ActorDataTypes.STRUCTURAL_INTEGRITY, (int) this.health);
+
+        this.foodData = new PlayerFood(
+            this,
+            Math.round(hungerAttribute.getValue()),
+            saturationAttribute.getValue(),
+            exhaustionAttribute.getValue()
+        );
 
         if (this.isSpectator()) {
             this.onGround = false;
         }
 
-        if (this.nbt.contains("enchSeed")) {
-            this.enchSeed = this.nbt.getInt("enchSeed");
-        } else {
-            this.regenerateEnchantmentSeed();
-            this.nbt.putInt("enchSeed", this.enchSeed);
+        if (!this.nbt.contains("EnchantmentSeed")) {
+            throw new IllegalStateException("Canonical player data is missing EnchantmentSeed for " + this.uuid);
         }
+
+        this.enchSeed = this.nbt.getInt("EnchantmentSeed");
 
         if (!this.nbt.contains("TimeSinceRest")) {
             this.nbt.putInt("TimeSinceRest", 0);
@@ -1444,15 +1732,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         }
         this.hasSeenCredits = this.nbt.getBoolean("HasSeenCredits");
 
-        // The elements in the following two lists correspond one-to-one.
-        if (!this.nbt.contains("fogIdentifiers")) {
-            this.nbt.putList("fogIdentifiers", new ListTag<StringTag>());
-        }
-        if (!this.nbt.contains("userProvidedFogIds")) {
-            this.nbt.putList("userProvidedFogIds", new ListTag<StringTag>());
-        }
-        var fogIdentifiers = this.nbt.getList("fogIdentifiers", StringTag.class);
-        var userProvidedFogIds = this.nbt.getList("userProvidedFogIds", StringTag.class);
+        var fogIdentifiers = this.pnxExtraNbt.getList("fogIdentifiers", StringTag.class);
         for (int i = 0; i < fogIdentifiers.size(); i++) {
             this.fogStack.add(i, fogIdentifiers.get(i).parseValue());
         }
@@ -1467,11 +1747,13 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             TextFormat.AQUA + this.getName() + TextFormat.WHITE,
             this.getAddress(),
             String.valueOf(this.getPort()),
-            String.valueOf(this.getId()),
+            this.uniqueId(),
             this.level.getName(),
             String.valueOf(NukkitMath.round(this.x, 4)),
             String.valueOf(NukkitMath.round(this.y, 4)),
             String.valueOf(NukkitMath.round(this.z, 4))));
+
+        this.loggedIn = true;
     }
 
     public Vector3 getSafeSpawn() {
@@ -1756,7 +2038,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         experience.setValue(Math.max(0f, Math.min(1f, experienceProgress)));
 
         final UpdateAttributesPacket packet = new UpdateAttributesPacket();
-        packet.setRuntimeID(this.getId());
+        packet.setRuntimeID(this.runtimeId());
         packet.getAttributeList().add(health.toNetwork());
         packet.getAttributeList().add(hunger.toNetwork());
         packet.getAttributeList().add(exhaustion.toNetwork());
@@ -1797,7 +2079,10 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             }
 
             this.chunk.addEntity(this);
+            return;
         }
+
+        updateChunkSection();
     }
 
     protected void sendPlayStatus(PlayStatus status) {
@@ -1835,8 +2120,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         this.playerCursorInventory = new PlayerCursorInventory(this);
         this.creativeOutputInventory = new CreativeOutputInventory(this);
 
-        if (this.nbt.containsCompound("CursorItem")) {
-            this.playerCursorInventory.setItem(0, ItemHelper.read(this.getNbt().getCompound("CursorItem")));
+        if (this.pnxExtraNbt.containsCompound("CursorItem")) {
+            this.playerCursorInventory.setItem(0, ItemHelper.read(this.pnxExtraNbt.getCompound("CursorItem")));
         }
 
         this.addWindow(this.getInventory(), (byte) ContainerId.INVENTORY);
@@ -1960,12 +2245,12 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
 
     @Override
     public Long getFirstPlayed() {
-        return this.nbt != null ? this.getNbt().getLong("firstPlayed") : null;
+        return this.pnxExtraNbt != null ? this.pnxExtraNbt.getLong("firstPlayed") : null;
     }
 
     @Override
     public Long getLastPlayed() {
-        return this.nbt != null ? this.getNbt().getLong("lastPlayed") : null;
+        return this.pnxExtraNbt != null ? this.pnxExtraNbt.getLong("lastPlayed") : null;
     }
 
     @Override
@@ -2078,8 +2363,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         if (data == null) return;
 
         final SetActorDataPacket packet = new SetActorDataPacket();
-        packet.setActorData(this.getActorDataMap());
-        packet.setTargetRuntimeID(this.getId());
+        packet.setActorData(this.snapshotActorDataMap());
+        packet.setTargetRuntimeID(this.runtimeId());
         packet.setSyncedProperties(data);
 
         Player[] targets = (viewers == null || viewers.length == 0)
@@ -2101,7 +2386,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
                 // Send the spectator game mode to the other player, enabling their client to correctly render the player entity.
                 var pk = new UpdatePlayerGameTypePacket();
                 pk.setPlayerGameType(GameType.SPECTATOR);
-                pk.setTargetPlayer(this.getId());
+                pk.setTargetPlayer(this.uniqueIdLong());
                 player.sendPacket(pk);
             }
         }
@@ -2191,7 +2476,12 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
 
     @Override
     public boolean canCollide() {
-        return gamemode != SPECTATOR;
+        return super.canCollide() && gamemode != SPECTATOR;
+    }
+
+    @Override
+    public boolean isCollisionEnabled() {
+        return super.isCollisionEnabled() && !this.isSpectator();
     }
 
     @Override
@@ -2362,7 +2652,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     /**
      * Returns this player's name as it should be shown to {@code viewer} in command output.
      * <p>
-     * By default the display name (nick) is returned to preserve nick systems. A viewer holding
+     * By default, the display name (nick) is returned to preserve nick systems. A viewer holding
      * {@link #VIEW_REAL_NAME_PERMISSION} sees the real login name instead.
      * <p>
      * Note: this resolves against a single viewer. Messages broadcast to multiple recipients are
@@ -2385,7 +2675,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     public void setDisplayName(String displayName) {
         this.displayName = displayName;
         if (this.spawned) {
-            this.server.updatePlayerListData(this.getUniqueId(), this.getId(), this.getDisplayName(), this.getSkin(), this.getXUID(), this.getLocatorBarColor());
+            this.server.updatePlayerListData(this.getUniqueId(), this.runtimeId(), this.getDisplayName(), this.getSkin(), this.getXUID(), this.getLocatorBarColor());
         }
     }
 
@@ -2396,7 +2686,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         if (this.spawned) {
             var skinPacket = new PlayerSkinPacket();
             skinPacket.setUuid(this.getUniqueId());
-            skinPacket.setSerializedSkin(SkinConverter.toSerializedSkin(serializedSkin, skin.isTrusted()));
+            skinPacket.setSerializedSkin(skin.toSerializedSkin());
             skinPacket.setLocalizedNewSkinName(serializedSkin.getSkinId());
             skinPacket.setLocalizedOldSkinName("");
             Server.broadcastPacket(Server.getInstance().getOnlinePlayers().values(), skinPacket);
@@ -2569,10 +2859,6 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         return lastUseItemMap.getOrDefault(itemId, -1);
     }
 
-    public Item getLastUsedItem() {
-        return lastUsedItem;
-    }
-
     public void setLastUsedItem(Item item) {
         if (item == null) {
             log.warn("Tried to set last used item to null for player {}", this.getName());
@@ -2721,10 +3007,9 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         this.sendPacketImmediately(packet);
     }
 
-    /**
-     * Sends the respawn handshake used while completing the initial player spawn.
-     */
-    public void sendInitialRespawnSequence() {
+    private void sendInitialRespawnSearching() {
+        if (this.initialRespawnSearchSent) return;
+
         final RespawnPacket searchingWithEyeHeight = new RespawnPacket();
         searchingWithEyeHeight.setPosition(this.getInitialSpawnPosition());
         searchingWithEyeHeight.setState(PlayerRespawnState.SEARCHING_FOR_SPAWN);
@@ -2738,19 +3023,68 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         searching.setPlayerRuntimeId(0);
 
         this.sendPacketImmediately(searching);
-
         this.sendInitialSpawnAttributes();
 
+        this.initialRespawnSearchSent = true;
+    }
+
+    private void sendInitialRespawnReady() {
+        if (this.initialRespawnReady) return;
+
+        final Position resolvedPosition = this.resolveInitialRespawnPosition();
         final RespawnPacket ready = new RespawnPacket();
-        ready.setPosition(Vector3f.from(
-            this.x,
-            this.y + this.getEyeHeight(),
-            this.z
-        ));
+        ready.setPosition(Vector3f.from(resolvedPosition.x, resolvedPosition.y + this.getEyeHeight(), resolvedPosition.z));
         ready.setState(PlayerRespawnState.READY_TO_SPAWN);
         ready.setPlayerRuntimeId(0);
 
-        this.sendPacketImmediately(ready);
+        if (this.sendPacketImmediately(ready)) {
+            this.initialRespawnReady = true;
+        }
+    }
+
+    public void sendInitialRespawnSequence() {
+        this.sendInitialRespawnSearching();
+        this.sendInitialRespawnReady();
+    }
+
+    protected AxisAlignedBB getInitialRespawnCandidateBoundingBox() {
+        final double halfWidth = this.getWidth() / 2.0;
+
+        return new SimpleAxisAlignedBB(
+                this.x - halfWidth,
+                this.y,
+                this.z - halfWidth,
+                this.x + halfWidth,
+                this.y + this.getHeight(),
+                this.z + halfWidth
+        );
+    }
+
+    protected boolean isInitialRespawnAreaReady() {
+        return this.level.isAreaLoaded(this.getInitialRespawnCandidateBoundingBox());
+    }
+
+    protected Position resolveInitialRespawnPosition() {
+        if (this.initialRespawnPosition != null) {
+            return this.initialRespawnPosition;
+        }
+
+        final Position resolvedPosition;
+
+        if (this.server.getSettings().baseSettings().safeSpawn() && (this.gamemode & 0x01) == 0) {
+            resolvedPosition = this.level.getSafeSpawn(this);
+        } else {
+            resolvedPosition = new Position(this.x, this.y, this.z, this.level);
+        }
+
+        this.initialRespawnPosition = new Position(resolvedPosition.x, resolvedPosition.y, resolvedPosition.z, resolvedPosition.level);
+        return this.initialRespawnPosition;
+    }
+
+    protected boolean isInitialSpawnReady() {
+        if (!this.loggedIn || this.spawned || !this.initialRespawnReady) return false;
+        if (this.playerChunkManager.getInitialLoadedChunksScore() <= INITIAL_SPAWN_CHUNK_LIMIT) return false;
+        return this.playerChunkManager.getLevelChunksSentSinceStart() > INITIAL_SPAWN_CHUNK_LIMIT;
     }
 
     /**
@@ -2761,8 +3095,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     }
 
     /**
-     * Sends the complete player attribute snapshot used during the initial
-     * Bedrock spawn handshake.
+     * Sends the complete player attribute snapshot used during the initial spawn handshake.
      */
     public void sendInitialSpawnAttributes() {
         this.sendInitialAttributes(false);
@@ -2771,12 +3104,11 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     /**
      * Sends the player attribute snapshot used during initial login/spawn.
      *
-     * @param includeLoginOnlyAttributes whether to include the additional attributes present in the initial
-     *                                   pre-spawn Bedrock snapshot
+     * @param includeLoginOnlyAttributes whether to include the additional attributes present in the initial pre-spawn snapshot
      */
-    private void sendInitialAttributes(boolean includeLoginOnlyAttributes) {
+    protected void sendInitialAttributes(boolean includeLoginOnlyAttributes) {
         final UpdateAttributesPacket packet = new UpdateAttributesPacket();
-        packet.setRuntimeID(this.getId());
+        packet.setRuntimeID(this.runtimeId());
 
         final float health = Math.max(
             0.0f,
@@ -2925,11 +3257,33 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             return;
         }
 
-        this.chunkLoadCount++;
-        synchronized (playerChunkManager) {
-            this.playerChunkManager.getUsedChunks().add(Level.chunkHash(x, z));
+        final long chunkHash = Level.chunkHash(x, z);
+
+        if (!this.sendPacketAccepted(packet)) {
+            synchronized (playerChunkManager) {
+                this.playerChunkManager.getUsedChunks().remove(chunkHash);
+            }
+            return;
         }
-        this.sendPacket(packet);
+
+        this.chunkLoadCount++;
+
+        synchronized (playerChunkManager) {
+            this.playerChunkManager.getUsedChunks().add(chunkHash);
+        }
+
+        final LevelChunkPacket levelChunkPacket = packet instanceof LevelChunkPacket levelChunk ? levelChunk : null;
+        final boolean subChunkRequestMode =
+                levelChunkPacket != null && levelChunkPacket.isClientNeedsToRequestSubChunks();
+
+        if (levelChunkPacket != null) {
+            final var serializedChunkData = levelChunkPacket.getSerializedChunkData();
+            if (serializedChunkData != null) {
+                this.server.getChunkPublisherBudgetController()
+                        .recordChunkPayloadBytes(serializedChunkData.readableBytes());
+            }
+            this.playerChunkManager.onLevelChunkSent(chunkHash);
+        }
 
         if (this.spawned && this.level.getProvider() != null) {
             for (Entity entity : this.level.getChunkEntities(x, z).values()) {
@@ -2939,7 +3293,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             }
         }
 
-        if (this.level.getProvider() != null) {
+        if (!subChunkRequestMode && this.level.getProvider() != null) {
             for (BlockEntity entity : this.level.getChunkBlockEntities(x, z).values()) {
                 if (entity instanceof BlockEntitySpawnable spawnable) {
                     spawnable.spawnTo(this);
@@ -2947,26 +3301,27 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             }
         }
 
-        this.server.getScheduler().scheduleDelayedTask(() -> {
-            if (!this.isConnected() || this.level == null) return;
-            for (BlockEntity entity : this.level.getChunkBlockEntities(x, z).values()) {
-                if ((entity instanceof BlockEntityItemFrame || entity instanceof BlockEntitySign) && !entity.closed) {
-                    ((BlockEntitySpawnable) entity).spawnTo(this);
+        if (!subChunkRequestMode) {
+            this.server.getScheduler().scheduleDelayedTask(() -> {
+                if (!this.isConnected() || this.level == null) return;
+                for (BlockEntity entity : this.level.getChunkBlockEntities(x, z).values()) {
+                    if ((entity instanceof BlockEntityItemFrame || entity instanceof BlockEntitySign) && !entity.closed) {
+                        ((BlockEntitySpawnable) entity).spawnTo(this);
+                    }
                 }
-            }
-        }, 2);
+            }, 2);
+        }
 
         if (this.needDimensionChangeACK) {
             this.needDimensionChangeACK = false;
             final PlayerActionPacket playerActionPacket = new PlayerActionPacket();
-            playerActionPacket.setPlayerRuntimeID(this.getId());
+            playerActionPacket.setPlayerRuntimeID(this.runtimeId());
             playerActionPacket.setAction(PlayerActionType.CHANGE_DIMENSION_ACK);
             playerActionPacket.setBlockPosition(this.toNetwork().toInt());
             playerActionPacket.setResultPos(this.toNetwork().toInt());
             this.sendPacket(playerActionPacket);
         }
     }
-
 
     public void updateTrackingPositions() {
         updateTrackingPositions(false);
@@ -2986,18 +3341,35 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         positionTrackingService.forceRecheck(this);
     }
 
+    private boolean callPacketSendEvent(BedrockPacket packet) {
+        if (PacketSendEvent.getHandlers().isEmpty()) {
+            return true;
+        }
+        final PacketSendEvent event = new PacketSendEvent(this, packet);
+        this.server.getPluginManager().callEvent(event);
+        return !event.isCancelled();
+    }
+
+    protected boolean sendPacketAccepted(BedrockPacket packet) {
+        // Deliberately the session's flag and not isConnected(): close() clears the player's own
+        // flag on entry and still sends packets while it tears the player down.
+        if (!this.session.isConnected()) {
+            return false;
+        }
+        if (!this.callPacketSendEvent(packet)) {
+            return false;
+        }
+        this.getSession().sendPacket(packet);
+        return true;
+    }
+
     /**
      * Sends a packet to network session
      *
      * @param packet packet to send
      */
     public void sendPacket(BedrockPacket packet) {
-        final PacketSendEvent event = new PacketSendEvent(this, packet);
-        this.server.getPluginManager().callEvent(event);
-        if (event.isCancelled()) {
-            return;
-        }
-        this.getSession().sendPacket(packet);
+        this.sendPacketAccepted(packet);
     }
 
     /**
@@ -3111,7 +3483,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         }
 
         final AnimatePacket pk = new AnimatePacket();
-        pk.setTargetRuntimeID(this.getId());
+        pk.setTargetRuntimeID(this.runtimeId());
         pk.setAction(AnimatePacket.Action.WAKE_UP);
         this.sendPacket(pk);
     }
@@ -3222,12 +3594,10 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
 
         if (this.isSpectator()) {
             this.onGround = false;
-            this.setDataFlag(ActorFlags.HAS_COLLISION, false);
-        } else {
-            this.setDataFlag(ActorFlags.HAS_COLLISION, true);
         }
+        this.setDataFlag(ActorFlags.HAS_COLLISION, this.canCollide());
 
-        this.nbt.putInt("playerGameType", this.gamemode);
+        this.nbt.putInt("PlayerGameMode", toStorageGamemode(this.gamemode));
 
         this.setAdventureSettings(ev.getNewAdventureSettings());
 
@@ -3236,7 +3606,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             var networkGamemode = toNetworkGamemode(gamemode);
             final GameType gameType = GameType.from(networkGamemode);
             pk.setPlayerGameType(gameType);
-            pk.setTargetPlayer(this.getId());
+            pk.setTargetPlayer(this.uniqueIdLong());
             var players = Sets.newHashSet(Server.getInstance().getOnlinePlayers().values());
             // Do not send UpdatePlayerGameTypePacket to itself; we will use SetPlayerGameTypePacket instead.
             players.remove(this);
@@ -3363,9 +3733,10 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             if (this.chunk != null) {
                 this.addMotion(this.motionX, this.motionY, this.motionZ);  // Send it to others
                 final SetActorMotionPacket packet = new SetActorMotionPacket();
-                packet.setTargetRuntimeID(this.getId());
+                packet.setTargetRuntimeID(this.runtimeId());
                 packet.setMotion(Vector3f.from(this.motionX, this.motionY, this.motionZ));
                 this.sendPacket(packet);  // Send it to self
+                this.motionSent = true;
             }
             if (this.motionY > 0) {
                 //todo: check this
@@ -3383,13 +3754,14 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      */
     public void sendAttributes() {
         UpdateAttributesPacket pk = new UpdateAttributesPacket();
-        pk.setRuntimeID(this.getId());
+        pk.setRuntimeID(this.runtimeId());
         pk.getAttributeList().addAll(
             Arrays.asList(
                 Attribute.getAttribute(Attribute.HEALTH).setMaxValue(this.getHealthMax()).setValue(health > 0 ? (health < getHealthMax() ? health : getHealthMax()) : 0).toNetwork(),
                 Attribute.getAttribute(Attribute.ABSORPTION).setValue(this.getAbsorption()).toNetwork(),
                 Attribute.getAttribute(Attribute.MAX_HUNGER).setValue(this.getFoodData().getFood()).toNetwork(),
                 Attribute.getAttribute(Attribute.SATURATION).setValue(this.getFoodData().getSaturation()).toNetwork(),
+                Attribute.getAttribute(Attribute.EXHAUSTION).setValue((float) this.getFoodData().getExhaustion()).toNetwork(),
                 Attribute.getAttribute(Attribute.MOVEMENT_SPEED).setValue(this.getMovementSpeed()).toNetwork(),
                 Attribute.getAttribute(Attribute.EXPERIENCE_LEVEL).setValue(this.getExperienceLevel()).toNetwork(),
                 Attribute.getAttribute(Attribute.EXPERIENCE).setValue(((float) this.getExperience()) / calculateRequireExperience(this.getExperienceLevel())).toNetwork()
@@ -3420,14 +3792,21 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     @Override
     public boolean onUpdate(int currentTick) {
         if (!this.loggedIn) {
-            return false;
+            return this.connected.get();
         }
+
+        if (this.isPreviousLevelStillTicking()) {
+            return true;
+        }
+        this.lastTickLevel = this.level;
 
         int tickDiff = currentTick - this.lastUpdate;
 
         if (tickDiff == 0) {
             return true;
         }
+
+        this.wardenWarningData.tick(tickDiff);
 
         if (tickDiff < 0) {
             // Every level thread keeps its own tick counter, so after a cross-level teleport a
@@ -3448,7 +3827,14 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         }
 
         if (!this.isAlive() && this.spawned) {
+            final Level owner = this.level;
             this.drainInboundPackets();
+            if (this.level != owner) {
+                return true;
+            }
+            if (this.closeIfRequested()) {
+                return true;
+            }
             if (this.isAlive()) {
                 return true;
             }
@@ -3465,6 +3851,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         }
 
         if (this.spawned) {
+            final Level owner = this.level;
             this.drainInboundPackets();
 
             // Draining may close the player synchronously (e.g. self-kick), nulling the
@@ -3473,17 +3860,21 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
                 return true;
             }
 
-            if (this.pendingClose != null) {
-                final String closeReason = this.pendingClose;
-                this.pendingClose = null;
-                this.close(closeReason);
+            // A handler moved this player to another level
+            if (this.level != owner) {
+                return true;
+            }
+
+            if (this.closeIfRequested()) {
                 return true;
             }
 
             if (this.motionX != 0 || this.motionY != 0 || this.motionZ != 0) {
-                this.setMotion(new Vector3(motionX, motionY, motionZ));
+                if (!this.motionSent) this.setMotion(new Vector3(motionX, motionY, motionZ));
                 motionX = motionY = motionZ = 0;
             }
+
+            this.motionSent = false;
 
             while (!this.clientMovements.isEmpty()) {
                 this.handleMovement(this.clientMovements.poll());
@@ -3591,8 +3982,6 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             foodData.sendFood();
         }
 
-        this.sendNetworkStackLatencyPacket();
-
         return true;
     }
 
@@ -3665,13 +4054,37 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         this.enchSeed = seed;
     }
 
+    /**
+     * Generates a new enchantment seed.
+     *
+     * @return generated enchantment seed
+     */
+    public static int generateEnchantmentSeed() {
+        return ThreadLocalRandom.current().nextInt(Integer.MAX_VALUE);
+    }
+
     public void regenerateEnchantmentSeed() {
-        this.enchSeed = ThreadLocalRandom.current().nextInt(Integer.MAX_VALUE);
+        this.enchSeed = generateEnchantmentSeed();
+    }
+
+    /**
+     * Whether this player was moved here out of a level whose tick is still running on another thread.
+     * Every level switch makes the player visible to the new level while the old level's thread may
+     * still be finishing the move (e.g. the rest of {@link #teleport}), so the new level holds off until
+     * that tick is over. Always false in shared tick mode, where every level ticks on the main loop.
+     */
+    private boolean isPreviousLevelStillTicking() {
+        Level previous = this.lastTickLevel;
+        return previous != null && previous != this.level && previous.isTickedByAnotherThread();
     }
 
     public void checkNetwork() {
-        if (!this.isOnline()) {
+        if (!this.isOnline() || this.isPreviousLevelStillTicking()) {
             return;
+        }
+
+        if (this.loggedIn && !this.spawned && !this.initialRespawnSearchSent) {
+            this.sendInitialRespawnSearching();
         }
 
         if (this.nextChunkOrderRun-- <= 0 || this.chunk == null) {
@@ -3685,9 +4098,24 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             }
         }
 
-        if (this.chunkLoadCount >= this.spawnThreshold && !this.spawned && loggedIn) {
+        if (this.loggedIn && !this.spawned && !this.initialRespawnReady && this.isInitialRespawnAreaReady()) {
+            this.sendInitialRespawnReady();
+        }
+
+        if (this.isInitialSpawnReady()) {
             this.doFirstSpawn();
         }
+    }
+
+    /**
+     * Same as {@link #canInteract(Vector3, double)} with the reach a player is allowed for block
+     * interactions, which is longer in creative mode.
+     *
+     * @param pos the position the client claims to be acting on
+     * @return whether this player is close enough to it, and facing it
+     */
+    public boolean canInteract(Vector3 pos) {
+        return this.canInteract(pos, this.isCreative() ? CREATIVE_BLOCK_REACH : SURVIVAL_BLOCK_REACH);
     }
 
     public boolean canInteract(Vector3 pos, double maxDistance) {
@@ -3703,6 +4131,24 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         double dot = dV.dot(new Vector2(this.x, this.z));
         double dot1 = dV.dot(new Vector2(pos.x, pos.z));
         return (dot1 - dot) >= -maxDiff;
+    }
+
+    /**
+     * The rules a melee attack by this player applies to its target: this player's attack abilities, and for a
+     * player target that it is in neither creative nor spectator mode and that PvP is on in the settings and in
+     * the level's game rule. Reach is not checked.
+     *
+     * @param target the entity this player would attack
+     * @return whether this player may attack it
+     */
+    public boolean canAttack(@NotNull Entity target) {
+        if (target instanceof Player targetPlayer) {
+            return this.getAdventureSettings().get(AdventureSettings.Type.ATTACK_PLAYERS)
+                    && !targetPlayer.isCreative() && !targetPlayer.isSpectator()
+                    && this.getServer().getSettings().gameplaySettings().pvp()
+                    && this.getLevel().getGameRules().getBoolean(GameRule.PVP);
+        }
+        return this.getAdventureSettings().get(AdventureSettings.Type.ATTACK_MOBS);
     }
 
     /**
@@ -3723,6 +4169,11 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             message = TextFormat.clean(message, true);
         }
 
+        if (message.startsWith("/")) {
+            Server.getInstance().executeCommand(this, message);
+            return true;
+        }
+
         for (String msg : message.split("\n")) {
             if (!msg.trim().isEmpty() && msg.length() <= 512 && this.messageLimitCounter-- > 0) {
                 PlayerChatEvent chatEvent = new PlayerChatEvent(this, msg);
@@ -3741,6 +4192,23 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      *
      * @see #kick(PlayerKickEvent.Reason, String, String, boolean)
      */
+    /**
+     * Logs the first failure of a streak and kicks the player while failures keep repeating.
+     *
+     * @param cause what the tick threw
+     */
+    public void handleTickFailure(Throwable cause) {
+        int tick = this.server.getTick();
+        tickFailures = tick - lastTickFailure <= TICK_FAILURE_WINDOW ? tickFailures + 1 : 1;
+        lastTickFailure = tick;
+        if (tickFailures == 1) {
+            log.error("Error ticking player {}", getName(), cause);
+        } else if (tickFailures % MAX_TICK_FAILURES == 0) {
+            log.error("Kicking player {} after {} repeated tick failures", getName(), tickFailures, cause);
+            kick(PlayerKickEvent.Reason.UNKNOWN, "Internal server error", false);
+        }
+    }
+
     public boolean kick() {
         return this.kick("");
     }
@@ -3857,12 +4325,31 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     }
 
     /**
-     * Set the player's viewing distance (range 0--{@link Server#getViewDistance})
+     * Set the player's viewing distance (range 2--{@link Server#getViewDistance})
      *
      * @param distance view distance
      */
     public void setViewDistance(int distance) {
         int clampedDistance = NukkitMath.clamp(distance, 2, this.server.getViewDistance());
+        this.applyViewDistance(clampedDistance);
+    }
+
+    /**
+     * Stores the chunk radius requested by the client and applies its server-clamped value.
+     * <p>
+     * Client requests normally use a minimum radius of
+     * {@link #MIN_CLIENT_REQUESTED_CHUNK_RADIUS}, but the configured server view
+     * distance remains the absolute upper limit.
+     *
+     * @param distance client-requested chunk radius
+     */
+    public void setClientRequestedChunkRadius(int distance) {
+        this.clientRequestedChunkRadius = distance;
+        int clampedDistance = Math.min(this.server.getViewDistance(), Math.max(MIN_CLIENT_REQUESTED_CHUNK_RADIUS, distance));
+        this.applyViewDistance(clampedDistance);
+    }
+
+    protected void applyViewDistance(int clampedDistance) {
         int previousDistance = this.chunkRadius;
         this.chunkRadius = clampedDistance;
 
@@ -3870,9 +4357,19 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         pk.setChunkRadius(clampedDistance);
 
         this.sendPacket(pk);
+
         if (previousDistance != clampedDistance) {
             this.playerChunkManager.handleViewDistanceChange();
         }
+    }
+
+    /**
+     * Returns the raw chunk radius requested by the client.
+     *
+     * @return client-requested chunk radius
+     */
+    public int getClientRequestedChunkRadius() {
+        return this.clientRequestedChunkRadius;
     }
 
     /**
@@ -3933,7 +4430,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     /**
      * Send a JSON text in the player chat bar
      *
-     * @param text Json text
+     * @param text JSON text
      */
 
     public void sendRawTextMessage(RawText text) {
@@ -4367,6 +4864,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             scoreboardManager.beforePlayerQuit(this);
         }
 
+        releaseShoulderParrots();
+
         //dismount horse
         if (this.riding != null && this.riding.isRideable()) {
             riding.dismountEntity(this);
@@ -4384,11 +4883,12 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         }
 
         // Close temporary windows through the normal window-removal path before saving/teardown.
-        // Otherwise shared inventories keep stale viewers after reconnects or UI transitions.
+        // Otherwise, shared inventories keep stale viewers after reconnects or UI transitions.
         this.removeAllWindows(false);
 
         if (ev != null && ev.getAutoSave() && this.nbt != null) {
-            this.save();
+            // Written on the player data thread, which orders it before a rejoin's read
+            this.save(true);
         }
         super.close();
 
@@ -4445,6 +4945,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
 
     public void unloadAllUsedChunk() {
         synchronized (playerChunkManager) {
+            this.playerChunkManager.releasePendingChunkLoaders();
+
             //save player data
             //unload chunk for the player
             LongIterator iterator = this.playerChunkManager.getUsedChunks().iterator();
@@ -4474,38 +4976,74 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         this.save(false);
     }
 
+    protected void updatePersistentPlayerAttributes() {
+        this.attributes.computeIfAbsent(Attribute.HEALTH, Attribute::getAttribute).setMaxValue(this.getHealthMax()).setValue(this.getHealthCurrent());
+        this.attributes.computeIfAbsent(Attribute.ABSORPTION, Attribute::getAttribute).setValue(this.getAbsorption());
+
+        if (this.foodData != null) {
+            this.attributes.computeIfAbsent(Attribute.FOOD, Attribute::getAttribute).setValue(this.foodData.getFood());
+            this.attributes.computeIfAbsent(Attribute.SATURATION, Attribute::getAttribute).setValue(this.foodData.getSaturation());
+            this.attributes.computeIfAbsent(Attribute.EXHAUSTION, Attribute::getAttribute).setValue((float) this.foodData.getExhaustion());
+        }
+
+        float progress = calculateExperienceProgress(this.getExperience(), this.getExperienceLevel());
+        this.attributes.computeIfAbsent(Attribute.EXPERIENCE_LEVEL, Attribute::getAttribute).setDefaultValue(this.getExperienceLevel()).setValue(this.getExperienceLevel());
+        this.attributes.computeIfAbsent(Attribute.EXPERIENCE, Attribute::getAttribute).setDefaultValue(progress).setValue(progress);
+    }
+
     @Override
     public void saveNBT() {
+        this.updatePersistentPlayerAttributes();
         super.saveNBT();
+        this.nbt.putLong("UniqueID", this.uniqueIdLong());
+        this.nbt.putBoolean("HasSeenCredits", this.hasSeenCredits);
+        this.wardenWarningData.save(this.nbt);
+
         if (spawnPoint == null) {
-            this.nbt.remove("SpawnX");
-            this.nbt.remove("SpawnY");
-            this.nbt.remove("SpawnZ");
-            this.nbt.remove("SpawnLevel");
-            this.nbt.remove("SpawnDimension");
+            this.nbt.putInt("SpawnX", Integer.MIN_VALUE)
+                .putInt("SpawnY", Integer.MIN_VALUE)
+                .putInt("SpawnZ", Integer.MIN_VALUE)
+                .putInt("SpawnDimension", 3);
+
+            if (this.pnxExtraNbt.contains("SpawnLevel")) {
+                this.pnxExtraNbt.remove("SpawnLevel");
+                this.pnxExtraDirty = true;
+            }
         } else {
+            Level spawnLevel = this.spawnPoint.getLevel();
+
+            if (spawnLevel == null || spawnLevel.getProvider() == null) {
+                spawnLevel = this.server.getDefaultLevel();
+            }
+
+            if (spawnLevel == null || spawnLevel.getProvider() == null) {
+                throw new IllegalStateException("Default level or default level provider is null");
+            }
+
             this.nbt.putInt("SpawnX", this.spawnPoint.getFloorX())
                 .putInt("SpawnY", this.spawnPoint.getFloorY())
-                .putInt("SpawnZ", this.spawnPoint.getFloorZ());
-            if (this.spawnPoint.getLevel() != null && this.spawnPoint.getLevel().getProvider() != null) {
-                this.nbt.putString("SpawnLevel", this.spawnPoint.getLevel().getName())
-                    .putInt("SpawnDimension", this.spawnPoint.getLevel().getDimension());
-            } else {
-                if (this.server.getDefaultLevel() != null && this.server.getDefaultLevel().getProvider() != null) {
-                    this.nbt.putString("SpawnLevel", this.server.getDefaultLevel().getName())
-                        .putInt("SpawnDimension", this.server.getDefaultLevel().getDimension());
-                } else {
-                    throw new IllegalStateException("Default level or default level provider is null");
-                }
+                .putInt("SpawnZ", this.spawnPoint.getFloorZ())
+                .putInt("SpawnDimension", spawnLevel.getDimension());
+
+            if (!spawnLevel.getName().equals(this.pnxExtraNbt.getString("SpawnLevel"))) {
+                this.pnxExtraNbt.putString("SpawnLevel", spawnLevel.getName());
+                this.pnxExtraDirty = true;
             }
         }
 
         if (this.playerCursorInventory != null) {
             Item item = this.playerCursorInventory.getItem(0);
+
             if (!item.isNull()) {
-                this.nbt.put("CursorItem", ItemHelper.write(item));
-            } else {
-                this.nbt.remove("CursorItem");
+                CompoundTag cursorItem = ItemHelper.write(item);
+
+                if (!this.pnxExtraNbt.containsCompound("CursorItem") || !cursorItem.equals(this.pnxExtraNbt.getCompound("CursorItem"))) {
+                    this.pnxExtraNbt.putCompound("CursorItem", cursorItem);
+                    this.pnxExtraDirty = true;
+                }
+            } else if (this.pnxExtraNbt.contains("CursorItem")) {
+                this.pnxExtraNbt.remove("CursorItem");
+                this.pnxExtraDirty = true;
             }
         }
 
@@ -4518,42 +5056,190 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         saveNBT();
 
         if (this.level != null && this.level.getProvider() != null) {
-            this.nbt.putString("Level", this.level.getName());
+            this.nbt.putInt("DimensionId", this.level.getDimension());
+
+            if (!this.level.getName().equals(this.pnxExtraNbt.getString("Level"))) {
+                this.pnxExtraNbt.putString("Level", this.level.getName());
+                this.pnxExtraDirty = true;
+            }
 
             CompoundTag achievements = new CompoundTag();
             for (String achievement : this.achievements) {
                 achievements.putByte(achievement, 1);
             }
 
-            this.nbt.putCompound("Achievements", achievements);
-            this.nbt.putInt("playerGameType", this.gamemode);
-            this.nbt.putLong("lastPlayed", System.currentTimeMillis() / 1000);
-            this.nbt.putString("lastIP", this.getAddress());
-            this.nbt.putInt("EXP", this.getExperience());
-            this.nbt.putInt("expLevel", this.getExperienceLevel());
-            this.nbt.putInt("foodLevel", this.getFoodData().getFood());
-            this.nbt.putFloat("foodSaturationLevel", this.getFoodData().getSaturation());
-            this.nbt.putInt("enchSeed", this.enchSeed);
+            if (!achievements.equals(this.pnxExtraNbt.getCompound("Achievements"))) {
+                this.pnxExtraNbt.putCompound("Achievements", achievements);
+                this.pnxExtraDirty = true;
+            }
 
-            var fogIdentifiers = new ListTag<StringTag>();
-            var userProvidedFogIds = new ListTag<StringTag>();
+            this.nbt.putInt("PlayerGameMode", toStorageGamemode(this.gamemode));
+
+            long lastPlayed = System.currentTimeMillis() / 1000;
+            if (this.pnxExtraNbt.getLong("lastPlayed") != lastPlayed) {
+                this.pnxExtraNbt.putLong("lastPlayed", lastPlayed);
+                this.pnxExtraDirty = true;
+            }
+
+            if (!this.getAddress().equals(this.pnxExtraNbt.getString("lastIP"))) {
+                this.pnxExtraNbt.putString("lastIP", this.getAddress());
+                this.pnxExtraDirty = true;
+            }
+
+            this.nbt.putInt("PlayerLevel", this.getExperienceLevel());
+            this.nbt.putFloat("PlayerLevelProgress", calculateExperienceProgress(this.getExperience(), this.getExperienceLevel()));
+            this.nbt.putInt("EnchantmentSeed", this.enchSeed);
+
+            ListTag<StringTag> fogIdentifiers = new ListTag<>(Tag.TAG_String);
+            ListTag<StringTag> userProvidedFogIds = new ListTag<>(Tag.TAG_String);
             this.fogStack.forEach(fog -> {
                 fogIdentifiers.add(new StringTag(fog));
                 userProvidedFogIds.add(new StringTag(fog));
             });
-            this.nbt.putList("fogIdentifiers", fogIdentifiers);
-            this.nbt.putList("userProvidedFogIds", userProvidedFogIds);
+
+            if ((fogIdentifiers.size() > 0 || this.pnxExtraNbt.contains("fogIdentifiers")) && !fogIdentifiers.equals(this.pnxExtraNbt.getList("fogIdentifiers", StringTag.class))) {
+                this.pnxExtraNbt.putList("fogIdentifiers", fogIdentifiers);
+                this.pnxExtraDirty = true;
+            }
+
+            if ((userProvidedFogIds.size() > 0 || this.pnxExtraNbt.contains("userProvidedFogIds")) && !userProvidedFogIds.equals(this.pnxExtraNbt.getList("userProvidedFogIds", StringTag.class))) {
+                this.pnxExtraNbt.putList("userProvidedFogIds", userProvidedFogIds);
+                this.pnxExtraDirty = true;
+            }
 
             this.nbt.putInt("TimeSinceRest", this.timeSinceRest);
 
             this.recipeBook.save(this.nbt);
 
             if (!this.getName().isBlank() && this.nbt != null) {
-                this.server.saveOfflinePlayerData(this.uuid, this.getNbt(), async);
+                this.server.saveOfflinePlayerData(this.uuid, this.getNbt(), this.takePnxExtraSaveSnapshot(), this.takeCustomSaveSnapshot(), async);
             }
         }
     }
 
+    protected @Nullable CompoundTag takePnxExtraSaveSnapshot() {
+        if (!this.pnxExtraDirty && !this.pnxExtraNbtExposed) return null;
+
+        CompoundTag snapshot = this.pnxExtraNbt.copy();
+        this.pnxExtraDirty = false;
+        return snapshot;
+    }
+
+    protected @Nullable CompoundTag takeCustomSaveSnapshot() {
+        if (!this.customDirty && !this.customNbtExposed) return null;
+
+        CompoundTag snapshot = this.customNbt.copy();
+        this.customDirty = false;
+        return snapshot;
+    }
+
+    /**
+     * Returns the live PNX-specific player NBT sidecar.
+     */
+    @Override
+    public CompoundTag getNbtExtra() {
+        this.pnxExtraNbtExposed = true;
+        return this.pnxExtraNbt;
+    }
+
+    /**
+     * Replaces the live PNX-specific player NBT sidecar.
+     */
+    @Override
+    public void setNbtExtra(CompoundTag nbtExtra) {
+        this.pnxExtraNbt = Preconditions.checkNotNull(nbtExtra, "nbtExtra");
+        this.pnxExtraNbtExposed = true;
+        this.pnxExtraDirty = true;
+    }
+
+    /**
+     * Returns the live custom player NBT sidecar.
+     */
+    @Override
+    public CompoundTag getNbtCustom() {
+        this.customNbtExposed = true;
+        return this.customNbt;
+    }
+
+    /**
+     * Replaces the live custom player NBT sidecar.
+     */
+    @Override
+    public void setNbtCustom(CompoundTag nbtCustom) {
+        this.customNbt = Preconditions.checkNotNull(nbtCustom, "nbtCustom");
+        this.customNbtExposed = true;
+        this.customDirty = true;
+    }
+
+    /**
+     * Returns whether this player has custom data for the specified namespace.
+     *
+     * @param namespace custom data namespace
+     * @return whether data exists
+     */
+    public boolean hasCustomData(String namespace) {
+        validateCustomDataNamespace(namespace);
+        return this.customNbt.containsCompound(namespace);
+    }
+
+    /**
+     * Returns a copy of the custom data stored for the specified namespace.
+     *
+     * @param namespace custom data namespace
+     * @return stored data, or an empty compound when absent
+     */
+    public CompoundTag getCustomData(String namespace) {
+        validateCustomDataNamespace(namespace);
+
+        if (!this.customNbt.containsCompound(namespace)) {
+            return new CompoundTag();
+        }
+
+        return this.customNbt.getCompound(namespace).copy();
+    }
+
+    /**
+     * Stores custom player data under the specified namespace.
+     *
+     * @param namespace custom data namespace
+     * @param data data to store, or {@code null} or empty to remove it
+     */
+    public void setCustomData(String namespace, CompoundTag data) {
+        validateCustomDataNamespace(namespace);
+
+        if (data == null || data.isEmpty()) {
+            if (this.customNbt.contains(namespace)) {
+                this.customNbt.remove(namespace);
+                this.customDirty = true;
+            }
+            return;
+        }
+
+        if (data.equals(this.customNbt.get(namespace))) return;
+
+        this.customNbt.putCompound(namespace, data.copy());
+        this.customDirty = true;
+    }
+
+    /**
+     * Removes custom player data for the specified namespace.
+     *
+     * @param namespace custom data namespace
+     */
+    public void removeCustomData(String namespace) {
+        validateCustomDataNamespace(namespace);
+
+        if (this.customNbt.contains(namespace)) {
+            this.customNbt.remove(namespace);
+            this.customDirty = true;
+        }
+    }
+
+    private static void validateCustomDataNamespace(String namespace) {
+        if (namespace == null || namespace.isBlank()) {
+            throw new IllegalArgumentException("Custom player data namespace cannot be null or blank");
+        }
+    }
 
     @Override
     public String getOriginalName() {
@@ -4701,6 +5387,9 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
                 case MAGIC:
                     message = "death.attack.magic";
                     break;
+                case SONIC_BOOM:
+                    message = "death.attack.sonicBoom";
+                    break;
                 case LIGHTNING:
                     message = "death.attack.lightningBolt";
                     break;
@@ -4837,7 +5526,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
 
         if (this.spawned && this.isAlive()) {
             UpdateAttributesPacket pk = new UpdateAttributesPacket();
-            pk.setRuntimeID(this.getId());
+            pk.setRuntimeID(this.runtimeId());
             pk.getAttributeList().add(attribute.toNetwork());
             this.sendPacket(pk);
         }
@@ -4906,6 +5595,31 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         } else {
             return 7 + level * 2;
         }
+    }
+
+    /**
+     * Calculates the normalized experience progress for a level.
+     *
+     * @param exp experience toward the next level
+     * @param level current experience level
+     * @return progress clamped to {@code [0, 1]}
+     */
+    public static float calculateExperienceProgress(int exp, int level) {
+        int required = calculateRequireExperience(Math.max(0, level));
+        return Math.max(0f, Math.min(1f, ((float) exp) / required));
+    }
+
+    /**
+     * Converts normalized level progress back to experience points.
+     *
+     * @param progress normalized progress
+     * @param level current experience level
+     * @return experience toward the next level
+     */
+    public static int calculateExperienceFromProgress(float progress, int level) {
+        int required = calculateRequireExperience(Math.max(0, level));
+        float clamped = Math.max(0f, Math.min(1f, progress));
+        return Math.max(0, Math.min(required, Math.round(clamped * required)));
     }
 
 
@@ -4984,8 +5698,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      */
     public void sendExperience(int exp) {
         if (this.spawned) {
-            float percent = ((float) exp) / calculateRequireExperience(this.getExperienceLevel());
-            percent = Math.max(0f, Math.min(1f, percent));
+            float percent = calculateExperienceProgress(exp, this.getExperienceLevel());
             Attribute attribute = this.attributes.computeIfAbsent(Attribute.EXPERIENCE, Attribute::getAttribute);
             attribute.setValue(percent);
             this.syncAttribute(attribute);
@@ -5020,7 +5733,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      */
     public void syncAttribute(Attribute attribute) {
         final UpdateAttributesPacket pk = new UpdateAttributesPacket();
-        pk.setRuntimeID(this.getId());
+        pk.setRuntimeID(this.runtimeId());
         pk.getAttributeList().add(attribute.toNetwork());
         this.sendPacket(pk);
     }
@@ -5043,7 +5756,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
 
     protected void syncAttributes(boolean immediately) {
         final UpdateAttributesPacket pk = new UpdateAttributesPacket();
-        pk.setRuntimeID(this.getId());
+        pk.setRuntimeID(this.runtimeId());
 
         for (final Attribute attribute : this.attributes.values()) {
             if (attribute != null && attribute.isSyncable()) {
@@ -5153,17 +5866,14 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         }
 
         if (super.attack(source)) {
+            releaseShoulderParrots();
             if (this.getLastDamageCause() == source && this.spawned) {
                 if (source instanceof EntityDamageByEntityEvent entityDamageByEntityEvent) {
-                    Entity damager = entityDamageByEntityEvent.getDamager();
-                    if (damager instanceof Player) {
-                        ((Player) damager).getFoodData().exhaust(0.1);
-                    }
                     // Save the entity that last attacked the player in lastBeAttackEntity
                     this.lastBeAttackEntity = entityDamageByEntityEvent.getDamager();
                 }
                 final ActorEventPacket pk = new ActorEventPacket();
-                pk.setTargetRuntimeID(this.getId());
+                pk.setTargetRuntimeID(this.runtimeId());
                 pk.setType(ActorEvent.HURT);
                 this.sendPacket(pk);
             }
@@ -5190,9 +5900,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         }
 
         Vector3 motion = this.getDirectionVector().multiply(0.4);
-
-        this.level.dropItem(this.add(0, 1.3, 0), item, motion, 40);
-
+        this.level.dropItemAndGetEntities(this.add(0, 1.3, 0), item, motion, 40, this.uniqueIdLong());
         this.setDataFlag(ActorFlags.USING_ITEM, false);
         return true;
     }
@@ -5218,7 +5926,13 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
 
         this.setDataFlag(ActorFlags.USING_ITEM, false);
 
-        return this.level.dropItemAndGetEntities(this.add(0, 1.3, 0), item, motion, 40);
+        return this.level.dropItemAndGetEntities(
+                this.add(0, 1.3, 0),
+                item,
+                motion,
+                40,
+                this.uniqueIdLong()
+        );
     }
 
     /**
@@ -5260,13 +5974,13 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      */
     public void sendPosition(Vector3 pos, double yaw, double pitch, PositionMode mode, Player[] targets) {
         final MovePlayerPacket pk = new MovePlayerPacket();
-        pk.setPlayerRuntimeID(this.getId());
+        pk.setPlayerRuntimeID(this.runtimeId());
         pk.setPosition(Vector3f.from(pos.x, pos.y + this.getEyeHeight(), pos.z));
         pk.setRotation(Vector3f.from(pitch, yaw, yaw));
         pk.setPositionMode(mode);
         pk.setOnGround(this.onGround);
         if (this.riding != null) {
-            pk.setRidingRuntimeID(this.riding.getId());
+            pk.setRidingRuntimeID(this.riding.runtimeId());
             pk.setPositionMode(PositionMode.ONLY_HEAD_ROT);
         }
 
@@ -5332,6 +6046,10 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         setOpenSignFront(null);
 
         this.setMotion(this.temporalVector.setComponents(0, 0, 0));
+        if (this.isCrawling()) {
+            this.setCrawling(false);
+            this.sendData(this);
+        }
 
         boolean switchLevel = false;
         if (!to.getLevel().equals(from.getLevel())) {
@@ -5513,7 +6231,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      *
      * @param text   The BossBar message
      * @param length The BossBar percentage
-     * @return bossBarId bossBarId, you should store it if you want to remove or update the BossBar later
+     * @return bossBarId, you should store it if you want to remove or update the BossBar later
      */
     public long createBossBar(String text, int length) {
         DummyBossBar bossBar = new DummyBossBar.Builder(this).text(text).length(length).build();
@@ -5588,9 +6306,18 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      * @return the allocated window ID
      */
     public int allocateInventoryWindowId() {
-        this.windowsCnt = (byte) Math.max(1, ++this.windowsCnt % 100);
-        this.inventoryWindowId = this.windowsCnt;
+        this.inventoryWindowId = (byte) allocateTransientWindowId();
         return this.inventoryWindowId;
+    }
+
+    /**
+     * Allocates a transient container window ID without registering an inventory.
+     *
+     * @return the allocated window ID
+     */
+    public int allocateTransientWindowId() {
+        this.windowsCnt = (byte) Math.max(1, ++this.windowsCnt % 100);
+        return this.windowsCnt;
     }
 
     /**
@@ -5624,8 +6351,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      * @return The unique identifier assigned to the window if successfully added and opened; -1 if the window fails to be added.
      */
     public int addWindow(@NotNull Inventory inventory) {
-        if (getTopWindow().isPresent() || inventoryOpen) return -1;
         Preconditions.checkNotNull(inventory);
+        if (getTopWindow().isPresent() || inventoryOpen) return -1;
         if (this.windows.containsKey(inventory)) {
             return this.windows.get(inventory);
         }
@@ -5644,7 +6371,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         }
         for (int index : inventory.getContents().keySet()) {
             Item item = inventory.getUnclonedItem(index);
-            if (item instanceof ItemBundle bundle) {
+            if (item instanceof StorageItem bundle) {
                 if (bundle.hasNbt()) {
                     bundle.onChange(inventory);
                     inventory.sendSlot(index, this);
@@ -5704,6 +6431,21 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             this.windows.remove(inventory);
             updateTrackingPositions(true);
         }
+    }
+
+    /**
+     * Completes a Structure Block editor window already closed by the client, without sending another close packet.
+     *
+     * @param inventory the Structure Block editor associated with the client update packet
+     */
+    public void finishEditorWindow(@NotNull Inventory inventory) {
+        Preconditions.checkArgument(inventory instanceof StructBlockInventory);
+        if (!this.windows.containsKey(inventory)) return;
+
+        server.getPluginManager().callEvent(new InventoryCloseEvent(inventory, this));
+        inventory.getViewers().remove(this);
+        this.windows.remove(inventory);
+        updateTrackingPositions(true);
     }
 
     /**
@@ -5982,7 +6724,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         }
 
         final PlayerActionPacket dimensionAckPacket = new PlayerActionPacket();
-        dimensionAckPacket.setPlayerRuntimeID(this.getId());
+        dimensionAckPacket.setPlayerRuntimeID(this.runtimeId());
         dimensionAckPacket.setAction(PlayerActionType.CHANGE_DIMENSION_ACK);
         dimensionAckPacket.setBlockPosition(Vector3i.ZERO);
         dimensionAckPacket.setResultPos(Vector3i.ZERO);
@@ -6000,6 +6742,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     @Override
     public boolean switchLevel(Level level) {
         Level oldLevel = this.level;
+        if (oldLevel != level && !releaseShoulderParrots()) return false;
         if (super.switchLevel(level)) {
             this.clientMovements.clear();
             Position spawn = level.getSpawnLocation();
@@ -6039,6 +6782,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
                 }
             }
             updateTrackingPositions(true);
+            this.scheduleUpdate();
             return true;
         }
 
@@ -6117,7 +6861,9 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             Inventory inventory = this.inventory;
             if (entity instanceof EntityArrow entityArrow && entityArrow.hadCollision) {
                 ItemArrow item = entityArrow.getArrowItem() != null ? entityArrow.getArrowItem() : new ItemArrow();
-                if (!this.isCreative()) {
+                boolean returnItem = entityArrow.shouldReturnItemOnPickup();
+
+                if (returnItem && !this.isCreative()) {
                     // Should only collect to the offhand slot if the item matches what is already there
                     if (Objects.equals(this.offhandInventory.getItem(0).getId(), item.getId()) && this.offhandInventory.canAddItem(item)) {
                         inventory = this.offhandInventory;
@@ -6126,10 +6872,9 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
                     }
                 }
 
-                InventoryPickupArrowEvent ev = new InventoryPickupArrowEvent(inventory, (EntityArrow) entity);
+                InventoryPickupArrowEvent ev = new InventoryPickupArrowEvent(inventory, entityArrow);
 
-                int pickupMode = ((EntityArrow) entity).getPickupMode();
-                if (pickupMode == EntityProjectile.PICKUP_NONE || (pickupMode == EntityProjectile.PICKUP_CREATIVE && !this.isCreative())) {
+                if (!entityArrow.canBePickedUpBy(this)) {
                     ev.setCancelled();
                 }
 
@@ -6138,15 +6883,18 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
                     return false;
                 }
 
-                final TakeItemActorPacket pk = new TakeItemActorPacket();
-                pk.setActorRuntimeID(this.getId());
-                pk.setItemRuntimeID(entity.getId());
-                Server.broadcastPacket(entity.getViewers().values(), pk);
-                this.sendPacket(pk);
+                if (returnItem) {
+                    final TakeItemActorPacket pk = new TakeItemActorPacket();
+                    pk.setActorRuntimeID(this.runtimeId());
+                    pk.setItemRuntimeID(entity.runtimeId());
+                    Server.broadcastPacket(entity.getViewers().values(), pk);
+                    this.sendPacket(pk);
 
-                if (!this.isCreative()) {
-                    inventory.addItem(item.clone());
+                    if (!this.isCreative()) {
+                        inventory.addItem(item.clone());
+                    }
                 }
+
                 entity.close();
                 return true;
             } else if (entity instanceof EntityThrownTrident) {
@@ -6183,8 +6931,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
                 }
 
                 final TakeItemActorPacket pk = new TakeItemActorPacket();
-                pk.setActorRuntimeID(this.getId());
-                pk.setItemRuntimeID(entity.getId());
+                pk.setActorRuntimeID(this.runtimeId());
+                pk.setItemRuntimeID(entity.runtimeId());
                 Server.broadcastPacket(entity.getViewers().values(), pk);
                 this.sendPacket(pk);
 
@@ -6217,8 +6965,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
                         }
 
                         final TakeItemActorPacket pk = new TakeItemActorPacket();
-                        pk.setActorRuntimeID(this.getId());
-                        pk.setItemRuntimeID(entity.getId());
+                        pk.setActorRuntimeID(this.runtimeId());
+                        pk.setItemRuntimeID(entity.runtimeId());
                         Server.broadcastPacket(entity.getViewers().values(), pk);
                         this.sendPacket(pk);
 
@@ -6230,44 +6978,51 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             }
         }
 
-        int tick = this.getLevel().getTick();
-        if (pickedXPOrb < tick && entity instanceof EntityXpOrb xpOrb && this.boundingBox.isVectorInside(entity)) {
-            if (xpOrb.getPickupDelay() <= 0) {
-                int exp = xpOrb.getExp();
-                entity.kill();
-                this.getLevel().addLevelEvent(LevelEvent.SOUND_EXPERIENCE_ORB_PICKUP, 0, this);
-                pickedXPOrb = tick;
+        if (entity instanceof EntityXpOrb xpOrb && this.boundingBox.isVectorInside(entity) && xpOrb.shouldPickup()) {
+            int exp = xpOrb.getExp();
+            entity.kill();
+            this.getLevel().addLevelEvent(LevelEvent.SOUND_EXPERIENCE_ORB_PICKUP, 0, this);
 
-                //Mending
-                ArrayList<Integer> itemsWithMending = new ArrayList<>();
-                for (int i = 0; i < 4; i++) {
-                    if (inventory.getArmorItem(i).hasEnchantment(Enchantment.ID_MENDING)) {
-                        itemsWithMending.add(inventory.getSize() + i);
-                    }
+            //Mending
+            ArrayList<Integer> itemsWithMending = new ArrayList<>();
+            int[] equipmentSlots = {
+                    inventory.getHeldItemIndex(), -1,
+                    HumanInventory.ARMORS_INDEX, HumanInventory.ARMORS_INDEX + 1,
+                    HumanInventory.ARMORS_INDEX + 2, HumanInventory.ARMORS_INDEX + 3
+            };
+            for (int slot : equipmentSlots) {
+                Item equipped = slot == -1 ? getOffhandInventory().getItem(0) : inventory.getItem(slot);
+                if (equipped.hasEnchantment(Enchantment.ID_MENDING)
+                        && equipped.getMaxDurability() > 0
+                        && !equipped.isUnbreakable()
+                        && !equipped.getNbt().getBoolean("Unbreakable")
+                        && equipped.getDamage() > 0) {
+                    itemsWithMending.add(slot);
                 }
-                if (inventory.getItemInMainHand().hasEnchantment(Enchantment.ID_MENDING)) {
-                    itemsWithMending.add(inventory.getHeldItemIndex());
-                }
-                if (!itemsWithMending.isEmpty()) {
-                    Random rand = new Random();
-                    Integer itemToRepair = itemsWithMending.get(rand.nextInt(itemsWithMending.size()));
-                    Item toRepair = inventory.getItem(itemToRepair);
-                    if (toRepair instanceof ItemTool || toRepair instanceof ItemArmor) {
-                        if (toRepair.getDamage() > 0) {
-                            int dmg = toRepair.getDamage() - exp;
-                            if (dmg < 0) {
-                                exp = Math.abs(dmg);
-                                dmg = 0;
-                            }
-                            toRepair.setDamage(dmg);
-                            inventory.setItem(itemToRepair, toRepair);
+            }
+            if (exp > 0 && !itemsWithMending.isEmpty()) {
+                int slot = itemsWithMending.get(ThreadLocalRandom.current().nextInt(itemsWithMending.size()));
+                Item toRepair = slot == -1 ? getOffhandInventory().getItem(0) : inventory.getItem(slot);
+                String itemId = toRepair.getId();
+                int previousDamage = toRepair.getDamage();
+                int repaired = (int) Math.min(previousDamage, (long) exp * 2);
+                toRepair.setDamage(previousDamage - repaired);
+                if (toRepair.getDamage() < previousDamage) {
+                    boolean applied = slot == -1
+                            ? getOffhandInventory().setItem(0, toRepair)
+                            : inventory.setItem(slot, toRepair);
+                    if (applied) {
+                        Item updated = slot == -1 ? getOffhandInventory().getItem(0) : inventory.getItem(slot);
+                        if (!updated.isNull() && itemId.equals(updated.getId())) {
+                            int actualRepair = Math.max(0, Math.min(repaired, previousDamage - updated.getDamage()));
+                            exp -= actualRepair / 2;
                         }
                     }
                 }
-
-                if (exp > 0) this.addExperience(exp, true);
-                return true;
             }
+
+            if (exp > 0) this.addExperience(exp, true);
+            return true;
         }
 
         return false;
@@ -6287,7 +7042,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         if (!(obj instanceof Player other)) {
             return false;
         }
-        return Objects.equals(this.getUniqueId(), other.getUniqueId()) && this.getId() == other.getId();
+        return Objects.equals(this.getUniqueId(), other.getUniqueId()) && this.runtimeId() == other.runtimeId();
     }
 
     /**
@@ -6317,14 +7072,14 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      */
     public void startFishing(Item fishingRod) {
         CompoundTag nbt = new CompoundTag()
-            .putList("Pos", new ListTag<DoubleTag>()
-                .add(new DoubleTag(x))
-                .add(new DoubleTag(y + this.getEyeHeight()))
-                .add(new DoubleTag(z)))
-            .putList("Motion", new ListTag<DoubleTag>()
-                .add(new DoubleTag(-Math.sin(yaw / 180 + Math.PI) * Math.cos(pitch / 180 * Math.PI)))
-                .add(new DoubleTag(-Math.sin(pitch / 180 * Math.PI)))
-                .add(new DoubleTag(Math.cos(yaw / 180 * Math.PI) * Math.cos(pitch / 180 * Math.PI))))
+            .putList("Pos", new ListTag<FloatTag>()
+                .add(new FloatTag((float) x))
+                .add(new FloatTag((float) (y + this.getEyeHeight())))
+                .add(new FloatTag((float) z)))
+            .putList("Motion", new ListTag<FloatTag>()
+                .add(new FloatTag((float) (-Math.sin(yaw / 180 + Math.PI) * Math.cos(pitch / 180 * Math.PI))))
+                .add(new FloatTag((float) -Math.sin(pitch / 180 * Math.PI)))
+                .add(new FloatTag((float) (Math.cos(yaw / 180 * Math.PI) * Math.cos(pitch / 180 * Math.PI)))))
             .putList("Rotation", new ListTag<FloatTag>()
                 .add(new FloatTag((float) yaw))
                 .add(new FloatTag((float) pitch)));
@@ -6384,7 +7139,6 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         }
     }
 
-
     /**
      * How many ticks have passed since the player last sleeped, 1 tick = 0.05 s
      *
@@ -6393,7 +7147,6 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     public int getTimeSinceRest() {
         return timeSinceRest;
     }
-
 
     /**
      * Set the timeSinceRest ticks
@@ -6429,7 +7182,6 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         this.sendPacket(pk);
     }
 
-
     public void sendWhisper(String message) {
         this.sendWhisper("", message);
     }
@@ -6447,11 +7199,9 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         this.sendPacket(pk);
     }
 
-
     public void sendAnnouncement(String message) {
         this.sendAnnouncement("", message);
     }
-
 
     public void sendAnnouncement(String source, String message) {
         final AuthorAndMessage body = new AuthorAndMessage();
@@ -6466,7 +7216,6 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         this.sendPacket(pk);
     }
 
-
     public void completeUsingItem(int itemId, ItemUseMethod method) {
         final CompletedUsingItemPacket pk = new CompletedUsingItemPacket();
         pk.setItemId(itemId);
@@ -6474,17 +7223,15 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         this.sendPacket(pk);
     }
 
-
     public boolean isShowingCredits() {
         return showingCredits;
     }
-
 
     public void setShowingCredits(boolean showingCredits) {
         this.showingCredits = showingCredits;
         if (showingCredits) {
             final ShowCreditsPacket pk = new ShowCreditsPacket();
-            pk.setPlayerRuntimeID(this.getId());
+            pk.setPlayerRuntimeID(this.runtimeId());
             pk.setCreditsState(
                 showingCredits ? ShowCreditsPacket.CreditsState.START_CREDITS : ShowCreditsPacket.CreditsState.END_CREDITS
             );
@@ -6498,22 +7245,18 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
 
 
     public boolean hasSeenCredits() {
-        return showingCredits;
+        return hasSeenCredits;
     }
-
 
     public void setHasSeenCredits(boolean hasSeenCredits) {
         this.hasSeenCredits = hasSeenCredits;
     }
 
-
     public boolean sendPacketImmediately(BedrockPacket packet) {
         if (!this.isConnected()) {
             return false;
         }
-        final PacketSendEvent event = new PacketSendEvent(this, packet);
-        this.server.getPluginManager().callEvent(event);
-        if (event.isCancelled()) {
+        if (!this.callPacketSendEvent(packet)) {
             return false;
         }
         this.getSession().sendPacketImmediately(packet);
@@ -6675,7 +7418,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             BlockEntity blockEntity = this.getLevel().getBlockEntity(position);
             if (blockEntity instanceof BlockEntitySign blockEntitySign) {
                 if (blockEntitySign.getEditorEntityRuntimeId() == -1) {
-                    blockEntitySign.setEditorEntityRuntimeId(this.getId());
+                    blockEntitySign.setEditorEntityRuntimeId(this.runtimeId());
                     final OpenSignPacket openSignPacket = new OpenSignPacket();
                     openSignPacket.setPos(position.asBlockVector3().toNetwork());
                     openSignPacket.setFrontSide(frontSide);
@@ -6697,8 +7440,23 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         return this.flySneaking;
     }
 
+    /**
+     * Returns the current unrestricted base budget of the adaptive chunk publisher.
+     * <p>
+     * This is no longer a fixed per-player chunks-per-tick limit. Actual publication
+     * grants are calculated dynamically by {@link org.powernukkitx.level.ChunkPublisherBudgetController}
+     * using network capacity, active-streamer fairness, transport pressure, recent
+     * chunk payload cost, available byte tokens, and runtime resource pressure.
+     * Consequently, the number returned here may be higher than the number of chunks
+     * actually granted to this player during a publisher pass.
+     *
+     * @return current unrestricted global chunk publication base
+     * @deprecated LevelChunk publication no longer uses a fixed per-player chunks-per-tick
+     * limit. Plugins should not use this value to control or predict chunk publication.
+     */
+    @Deprecated(since = "3.1.0", forRemoval = true)
     public int getChunkSendCountPerTick() {
-        return chunksPerTick;
+        return this.server.getChunkPublisherBudgetController().getDynamicBaseBudget();
     }
 
     public void setEnderChestOpen(boolean v) {
@@ -6724,7 +7482,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     public void setLocatorBarColor(Color color) {
         this.locatorBarColor = color;
         if (this.spawned) {
-            this.server.updatePlayerListData(this.getUniqueId(), this.getId(), this.getDisplayName(), this.getSkin(), this.getXUID(), this.getLocatorBarColor());
+            this.server.updatePlayerListData(this.getUniqueId(), this.runtimeId(), this.getDisplayName(), this.getSkin(), this.getXUID(), this.getLocatorBarColor());
         }
     }
 
@@ -6773,9 +7531,90 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      * @return the XUID
      */
     public String getXUID() {
-        String xuid = this.info.identityClaims.extraData.xuid;
-        var proxy = this.server.getProxyAuthProvider();
-        return proxy != null ? proxy.getXuid(this.info.clientChainData, xuid) : xuid;
+        return Server.resolveXuid(this.info, this.server.getProxyAuthProvider());
+    }
+
+    /** @return the two shoulder seats reserved for tame parrots */
+    @Override
+    public @NotNull RideableComponent getComponentRideable() {
+        return PARROT_SHOULDERS;
+    }
+
+    /**
+     * Returns a shoulder's protocol offset without adding a vehicle base offset.
+     * @param seatIndex the shoulder index
+     * @param passenger the seated entity
+     * @return the passenger's seat offset
+     */
+    @Override
+    @NotNull
+    public org.powernukkitx.math.Vector3f getSeatOffsetFor(int seatIndex, @NotNull Entity passenger) {
+        if (passenger instanceof EntityParrot) {
+            return new org.powernukkitx.math.Vector3f(seatIndex == 0 ? 0.4f : -0.4f, -0.2f, -0.1f);
+        }
+        return super.getSeatOffsetFor(seatIndex, passenger);
+    }
+
+    @Override
+    protected void applySeatOffsets() {
+        super.applySeatOffsets();
+        for (Entity passenger : passengers) {
+            if (passenger instanceof EntityParrot) passenger.sendData(this);
+        }
+    }
+
+    @Override
+    protected void broadcastLinkPacket(Entity rider, ActorLinkType type, boolean riderInitiated) {
+        super.broadcastLinkPacket(rider, type, riderInitiated);
+        SetActorLinkPacket packet = new SetActorLinkPacket();
+        packet.setLink(new ActorLink(uniqueIdLong(), rider.uniqueIdLong(), type, false, riderInitiated, 0f));
+        sendPacket(packet);
+        if (rider instanceof EntityParrot && type != ActorLinkType.NONE) {
+            rider.sendData(getViewers().values().toArray(Player.EMPTY_ARRAY));
+            rider.sendData(this);
+        }
+    }
+
+    private boolean releaseShoulderParrots() {
+        if (passengers.isEmpty()) return true;
+        for (Entity passenger : List.copyOf(passengers)) {
+            if (passenger instanceof EntityParrot && !dismountEntity(passenger, true, false)) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Applies the shoulder search delay and cleans up links when either endpoint disappears.
+     * Exit cancellation is respected while both the player and parrot remain available.
+     * @param entity the passenger to release
+     * @param sendLinks whether to send the link change to viewers
+     * @param riderInitiated whether the passenger initiated the dismount
+     * @return whether the passenger was released
+     */
+    @Override
+    public boolean dismountEntity(Entity entity, boolean sendLinks, boolean riderInitiated) {
+        boolean dismounted = super.dismountEntity(entity, sendLinks, riderInitiated);
+        if (!dismounted && entity instanceof EntityParrot && isPassenger(entity)
+                && (!isOnline() || entity.closed)) {
+            if (sendLinks) broadcastLinkPacket(entity, ActorLinkType.NONE, riderInitiated);
+            detachPassenger(entity);
+            updatePassengers(sendLinks, false);
+            dismounted = true;
+        }
+        if (dismounted && entity instanceof EntityParrot parrot) parrot.onShoulderDismounted();
+        return dismounted;
+    }
+
+    @Override
+    protected void updatePassengerPosition(Entity passenger) {
+        if (passenger instanceof EntityParrot) {
+            org.powernukkitx.math.Vector3f seat = passenger.getSeatPosition(passenger);
+            double angle = Math.toRadians(yaw);
+            passenger.setPosition(new Vector3(x + seat.x * Math.cos(angle) - seat.z * Math.sin(angle),
+                    y + getHeight() + seat.y, z + seat.x * Math.sin(angle) + seat.z * Math.cos(angle)));
+            return;
+        }
+        super.updatePassengerPosition(passenger);
     }
 
     /**
@@ -6955,6 +7794,11 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         BLOCK
     }
 
+    /**
+     * Sends permitted, registered client commands using their registered labels.
+     * Aliases of the same command do not create duplicate entries. No packet is sent
+     * when no valid command data is available. Call on the main server loop.
+     */
     public void syncAvailableCommands() {
         AvailableCommandsPacket pk = new AvailableCommandsPacket();
         Map<String, CommandDataVersions> data = new HashMap<>();
@@ -6966,21 +7810,25 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         synchronized (commands) {
             snapshot = new ArrayList<>(commands.values());
         }
+        final Set<Command> distinct = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Command command : snapshot) {
             if (!command.testPermissionSilent(this.getPlayer()) || !command.isRegistered() || command.isServerSideOnly()) {
                 continue;
             }
+            if (!distinct.add(command)) {
+                continue;
+            }
             ++count;
             CommandDataVersions data0 = command.generateCustomCommandData(this.getPlayer());
-            data.put(command.getName(), data0);
+            data.put(command.getLabel(), data0);
         }
         if (count > 0) {
             Map<String, CommandDataVersions> filtered = getStringCommandDataVersionsMap(data);
 
             if (!filtered.isEmpty()) {
                 final List<CommandData> commandData = new ObjectArrayList<>();
-                for (CommandDataVersions value : filtered.values()) {
-                    commandData.addAll(value.toNetwork());
+                for (Entry<String, CommandDataVersions> entry : filtered.entrySet()) {
+                    commandData.addAll(entry.getValue().toNetwork(entry.getKey()));
                 }
 
                 pk.getCommands().addAll(commandData);
@@ -7140,7 +7988,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             this.playerHandle.getWindows().keySet().stream().filter(inv -> !(inv instanceof CreativeOutputInventory)).forEach(inventory -> {
                 for (int index : inventory.getContents().keySet()) {
                     Item item = inventory.getUnclonedItem(index);
-                    if (item instanceof ItemBundle bundle) {
+                    if (item instanceof StorageItem bundle) {
                         if (bundle.hasNbt()) {
                             bundle.onChange(inventory);
                             inventory.sendSlot(index, player);
@@ -7152,6 +8000,9 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     }
 
     public void syncCreativeContent() {
+        if (this.isConnected() && PlayerSessionHolder.trySendCreativeContent(this)) {
+            return;
+        }
         final CreativeContentPacket packet = new CreativeContentPacket();
         packet.getGroups().addAll(Registries.CREATIVE.getCreativeGroups());
         packet.getEntries().addAll(Registries.CREATIVE.getCreativeItemData());

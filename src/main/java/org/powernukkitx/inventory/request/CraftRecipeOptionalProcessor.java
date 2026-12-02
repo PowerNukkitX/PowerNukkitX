@@ -21,6 +21,7 @@ import it.unimi.dsi.fastutil.Pair;
 import it.unimi.dsi.fastutil.objects.ObjectIntMutablePair;
 import lombok.extern.slf4j.Slf4j;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.ItemStackRequest;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerEnumName;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.CraftRecipeOptionalAction;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.ItemStackRequestActionType;
 import org.jetbrains.annotations.Nullable;
@@ -53,6 +54,10 @@ public class CraftRecipeOptionalProcessor implements ItemStackRequestActionProce
         if (itemStackRequest.getStringsToFilter().length != 0 && !itemStackRequest.getStringsToFilter()[0].isBlank()) {
             int filteredStringIndex = action.getFilteredStringIndex();
             String[] filterStrings = itemStackRequest.getStringsToFilter();
+            if (filteredStringIndex < 0 || filteredStringIndex >= filterStrings.length) {
+                log.debug("{}: filtered string index {} is out of range", player.getName(), filteredStringIndex);
+                return context.error();
+            }
             filterString = filterStrings[filteredStringIndex];
             if (filterString.isBlank() || filterString.length() > 64) {
                 log.debug("{}: FilterTextPacket with too long text", player.getName());
@@ -61,10 +66,14 @@ public class CraftRecipeOptionalProcessor implements ItemStackRequestActionProce
         }
 
         if (inventory instanceof AnvilInventory anvilInventory) {
+            // the anvil takes its inputs itself, the consume actions that follow only get acknowledged
+            context.markServerConsumed(ContainerEnumName.ANVIL_INPUT_CONTAINER, ContainerEnumName.ANVIL_MATERIAL_CONTAINER);
             AnvilResult anvilResult = updateAnvilResult(player, anvilInventory, filterString);
             if (anvilResult != null) {
                 player.getCreativeOutputInventory().setItem(anvilResult.result());
-                player.setExperience(player.getExperience(), player.getExperienceLevel() - anvilResult.cost());
+                if (!player.isCreative()) {
+                    player.setExperience(player.getExperience(), Math.max(0, player.getExperienceLevel() - anvilResult.cost()));
+                }
                 if (!anvilResult.result().isNull()) {
                     anvilInventory.clear(AnvilInventory.INPUT, false);
                     anvilInventory.decreaseCount(AnvilInventory.MATERIAL, anvilResult.materialConsumed());
@@ -74,6 +83,7 @@ public class CraftRecipeOptionalProcessor implements ItemStackRequestActionProce
                 return context.error();
             }
         } else if (inventory instanceof CartographyTableInventory cartographyInventory) {
+            context.markServerConsumed(ContainerEnumName.CARTOGRAPHY_INPUT_CONTAINER, ContainerEnumName.CARTOGRAPHY_ADDITIONAL_CONTAINER);
             Item item = updateCartographyTableResult(player, cartographyInventory, filterString);
             if (item != null) {
                 player.getCreativeOutputInventory().setItem(item);
@@ -143,8 +153,10 @@ public class CraftRecipeOptionalProcessor implements ItemStackRequestActionProce
             int repair;
             int repair2;
             int repair3;
-            if (result.getMaxDurability() != -1 && Objects.equals(sacrifice.getId(), repairMaterial)) {//Anvil - repair
-                repair = Math.min(result.getDamage(), result.getMaxDurability() / 4);
+            int packRepair = target.getRepairAmount(sacrifice);
+            if (result.getMaxDurability() != -1 && (Objects.equals(sacrifice.getId(), repairMaterial) || packRepair >= 0)) {//Anvil - repair
+                int repairPerItem = packRepair > 0 ? packRepair : result.getMaxDurability() / 4;
+                repair = Math.min(result.getDamage(), repairPerItem);
                 if (repair <= 0) {
                     return null;
                 }
@@ -153,7 +165,7 @@ public class CraftRecipeOptionalProcessor implements ItemStackRequestActionProce
                     repair3 = result.getDamage() - repair;
                     result.setDamage(repair3);
                     ++extraCost;
-                    repair = Math.min(result.getDamage(), result.getMaxDurability() / 4);
+                    repair = Math.min(result.getDamage(), repairPerItem);
                 }
                 materialConsumed = repair2;
             } else {
@@ -323,7 +335,7 @@ public class CraftRecipeOptionalProcessor implements ItemStackRequestActionProce
             result = Item.get(Item.EMPTY_MAP);
         }
 
-        if (input.getId().equals(Item.EMPTY_MAP) || input.getId().equals(Item.FILLED_MAP) && additional.isNull()) {
+        if ((input.getId().equals(Item.EMPTY_MAP) || input.getId().equals(Item.FILLED_MAP)) && additional.isNull()) {
             result = input.clone();
         }
 
