@@ -17,7 +17,7 @@ on:
         default: true
 
 concurrency:
-  group: publish-${{ github.event_name }}-${{ github.ref }}
+  group: publish-${{ github.event_name }}-${{ github.ref }}-${{ inputs.version }}
   cancel-in-progress: false
 
 jobs:

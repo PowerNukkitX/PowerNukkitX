@@ -21,8 +21,6 @@ concurrency:
 jobs:
   changes:
     name: Detect relevant changes
-    # Skips release PRs (beta into stable).
-    if: github.head_ref != 'beta' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     outputs:
       relevant: ${{ steps.filter.outputs.relevant }}
