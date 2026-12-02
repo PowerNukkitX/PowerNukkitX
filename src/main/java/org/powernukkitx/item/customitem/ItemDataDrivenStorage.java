@@ -7,6 +7,7 @@ import org.powernukkitx.item.Item;
 import org.powernukkitx.item.StorageItem;
 import org.powernukkitx.math.Vector3;
 
+import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -83,7 +84,25 @@ public class ItemDataDrivenStorage extends ItemDataDriven implements StorageItem
     }
 
     @Override
+    public ItemData toNetwork() {
+        getInventory();
+        return super.toNetwork();
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A copy of an item that sits in an inventory shares its stored items and id; a copy of any other item is
+     * independent and reads its stored items from its own NBT.
+     */
+    @Override
     public ItemDataDrivenStorage clone() {
-        return (ItemDataDrivenStorage) super.clone();
+        if (holder != null) {
+            getInventory();
+            return (ItemDataDrivenStorage) super.clone();
+        }
+        ItemDataDrivenStorage copy = (ItemDataDrivenStorage) super.clone();
+        copy.inventory = null;
+        return copy;
     }
 }

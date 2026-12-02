@@ -249,6 +249,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     private static final int INITIAL_CHUNK_RADIUS = 4;
     private static final int MIN_CLIENT_REQUESTED_CHUNK_RADIUS = 5;
     private static final int INITIAL_SPAWN_CHUNK_LIMIT = 94;
+    private static final int MAX_TICK_FAILURES = 20;
+    private static final int TICK_FAILURE_WINDOW = 20;
     /// static fields
     public boolean playedBefore;
     public boolean spawned = false;
@@ -370,6 +372,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     private int exp = 0;
     private int expLevel = 0;
     private int enchSeed;
+    private int tickFailures;
+    private int lastTickFailure;
     private final int loaderId;
     private BlockVector3 lastBreakPosition = new BlockVector3();
     private boolean hasSeenCredits;
@@ -4188,6 +4192,23 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      *
      * @see #kick(PlayerKickEvent.Reason, String, String, boolean)
      */
+    /**
+     * Logs the first failure of a streak and kicks the player while failures keep repeating.
+     *
+     * @param cause what the tick threw
+     */
+    public void handleTickFailure(Throwable cause) {
+        int tick = this.server.getTick();
+        tickFailures = tick - lastTickFailure <= TICK_FAILURE_WINDOW ? tickFailures + 1 : 1;
+        lastTickFailure = tick;
+        if (tickFailures == 1) {
+            log.error("Error ticking player {}", getName(), cause);
+        } else if (tickFailures % MAX_TICK_FAILURES == 0) {
+            log.error("Kicking player {} after {} repeated tick failures", getName(), tickFailures, cause);
+            kick(PlayerKickEvent.Reason.UNKNOWN, "Internal server error", false);
+        }
+    }
+
     public boolean kick() {
         return this.kick("");
     }

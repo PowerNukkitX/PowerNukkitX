@@ -132,6 +132,20 @@ public final class BlockRegistry implements BlockID, IRegistry<String, Block, Cl
         return ALIASES.getOrDefault(id, id);
     }
 
+    /**
+     * Resolves a registered block identifier or alias without creating a block.
+     *
+     * @param identifier a namespaced block identifier or alias
+     * @return the registered identifier, or null if no block is registered for it
+     */
+    public @Nullable String findRegisteredIdentifier(String identifier) {
+        if (CACHE_CONSTRUCTORS.containsKey(identifier)) {
+            return identifier;
+        }
+        String canonicalId = ALIASES.get(identifier);
+        return canonicalId != null && CACHE_CONSTRUCTORS.containsKey(canonicalId) ? canonicalId : null;
+    }
+
     private static BlockFactory resolveConstructor(String identifier) {
         BlockFactory constructor = CACHE_CONSTRUCTORS.get(identifier);
         if (constructor == null) {

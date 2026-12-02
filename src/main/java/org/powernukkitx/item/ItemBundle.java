@@ -6,6 +6,7 @@ import org.powernukkitx.inventory.Inventory;
 import org.powernukkitx.item.definition.ItemDefinition;
 import org.powernukkitx.math.Vector3;
 import org.powernukkitx.nbt.tag.CompoundTag;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -57,6 +58,29 @@ public class ItemBundle extends Item implements StorageItem {
         }
         if(inventory.getHolder() != this) inventory.setHolder(this);
         return inventory;
+    }
+
+    @Override
+    public ItemData toNetwork() {
+        getInventory();
+        return super.toNetwork();
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A copy of an item that sits in an inventory shares its stored items and id; a copy of any other item is
+     * independent and reads its stored items from its own NBT.
+     */
+    @Override
+    public ItemBundle clone() {
+        if (holder != null) {
+            getInventory();
+            return (ItemBundle) super.clone();
+        }
+        ItemBundle copy = (ItemBundle) super.clone();
+        copy.inventory = null;
+        return copy;
     }
 
     @Override

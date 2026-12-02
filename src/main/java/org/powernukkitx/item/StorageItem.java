@@ -71,9 +71,11 @@ public interface StorageItem extends InventoryHolder, INBT {
     }
 
     /**
-     * @return the identifier of the dynamic container clients use for this item's contents
+     * @return the identifier of the dynamic container clients use for this item's contents, assigned for this
+     * server run on first use
      */
     default int getBundleId() {
+        getInventory();
         return getNbt().getInt("bundle_id");
     }
 
