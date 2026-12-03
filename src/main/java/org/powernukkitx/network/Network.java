@@ -60,7 +60,6 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -70,6 +69,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.ToLongFunction;
 
 /**
  * @author MagicDroidX (Nukkit Project)
@@ -81,7 +81,11 @@ public class Network implements NetworkInterface, SignalingService {
     private static final int GAME_TYPE_ADVENTURE = 2;
 
     private final Server server;
-    private final LinkedList<NetWorkStatisticData> netWorkStatisticDataList = new LinkedList<>();
+    /**
+     * The two latest samples of the host's network counters. Taken on the watchdog thread and read on
+     * others, so both samples are published together and a reader never pairs ones from different refreshes.
+     */
+    private volatile NetWorkStatisticWindow netWorkStatistics = NetWorkStatisticWindow.EMPTY;
     private final AtomicReference<List<NetworkIF>> hardWareNetworkInterfaces = new AtomicReference<>(null);
     private final Map<InetSocketAddress, BedrockServerSession> sessionMap = new ConcurrentHashMap<>();
     private final Map<InetAddress, LocalDateTime> blockIpMap = new ConcurrentHashMap<>();
@@ -438,7 +442,28 @@ public class Network implements NetworkInterface, SignalingService {
         return Math.max(port, 0);
     }
 
-    record NetWorkStatisticData(long upload, long download) {
+    record NetWorkStatisticData(long upload, long download, long sampledAtNanos) {
+    }
+
+    record NetWorkStatisticWindow(@Nullable NetWorkStatisticData previous, @Nullable NetWorkStatisticData latest) {
+        static final NetWorkStatisticWindow EMPTY = new NetWorkStatisticWindow(null, null);
+
+        NetWorkStatisticWindow next(NetWorkStatisticData sample) {
+            return new NetWorkStatisticWindow(latest, sample);
+        }
+
+        double bytesPerSecond(ToLongFunction<NetWorkStatisticData> counter) {
+            if (previous == null || latest == null) {
+                return 0;
+            }
+            long elapsedNanos = latest.sampledAtNanos() - previous.sampledAtNanos();
+            if (elapsedNanos <= 0) {
+                return 0;
+            }
+            // Counters restart when an interface is reset, which would otherwise show as a negative rate
+            long bytes = Math.max(0, counter.applyAsLong(latest) - counter.applyAsLong(previous));
+            return bytes * 1_000_000_000d / elapsedNanos;
+        }
     }
 
     public void shutdown() {
@@ -454,33 +479,29 @@ public class Network implements NetworkInterface, SignalingService {
         this.eventLoopGroup.shutdownGracefully();
         this.pong = null;
         this.sessionMap.clear();
-        this.netWorkStatisticDataList.clear();
+        this.netWorkStatistics = NetWorkStatisticWindow.EMPTY;
     }
 
     public double getUpload() {
-        if (netWorkStatisticDataList.size() < 2) return 0;
-        return netWorkStatisticDataList.get(1).upload - netWorkStatisticDataList.get(0).upload;
+        return netWorkStatistics.bytesPerSecond(NetWorkStatisticData::upload);
     }
 
     public double getDownload() {
-        if (netWorkStatisticDataList.size() < 2) return 0;
-        return netWorkStatisticDataList.get(1).download - netWorkStatisticDataList.get(0).download;
+        return netWorkStatistics.bytesPerSecond(NetWorkStatisticData::download);
     }
 
     public void resetStatistics() {
         long upload = 0;
         long download = 0;
-        if (netWorkStatisticDataList.size() > 1) {
-            netWorkStatisticDataList.removeFirst();
-        }
-        if (this.getHardWareNetworkInterfaces() != null) {
-            for (var networkIF : this.getHardWareNetworkInterfaces()) {
+        List<NetworkIF> networkInterfaces = this.getHardWareNetworkInterfaces();
+        if (networkInterfaces != null) {
+            for (var networkIF : networkInterfaces) {
                 networkIF.updateAttributes();
                 upload += networkIF.getBytesSent();
                 download += networkIF.getBytesRecv();
             }
         }
-        netWorkStatisticDataList.add(new NetWorkStatisticData(upload, download));
+        this.netWorkStatistics = this.netWorkStatistics.next(new NetWorkStatisticData(upload, download, System.nanoTime()));
     }
 
     /**

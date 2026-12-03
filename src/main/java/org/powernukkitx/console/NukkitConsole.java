@@ -4,19 +4,24 @@ import org.powernukkitx.Server;
 import org.powernukkitx.event.server.ServerCommandEvent;
 import org.powernukkitx.plugin.InternalPlugin;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import net.minecrell.terminalconsole.SimpleTerminalConsole;
 import org.jline.reader.LineReader;
 import org.jline.reader.LineReaderBuilder;
 
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.atomic.AtomicBoolean;
 
+@Slf4j
 @RequiredArgsConstructor
 public class NukkitConsole extends SimpleTerminalConsole {
     private final Server server;
     private final BlockingQueue<String> consoleQueue = new LinkedBlockingQueue<>();
-    private AtomicBoolean executingCommands = new AtomicBoolean(false);
+    /**
+     * Guarded by {@link #consoleQueue}, so a line read while command execution is switched on cannot be
+     * queued after the queue was drained and then sit there forever.
+     */
+    private boolean executingCommands = false;
 
     @Override
     protected boolean isRunning() {
@@ -25,16 +30,22 @@ public class NukkitConsole extends SimpleTerminalConsole {
 
     @Override
     protected void runCommand(String command) {
-        if (executingCommands.get()) {
-            ServerCommandEvent event = new ServerCommandEvent(server.getConsoleSender(), command);
-            if (server.getPluginManager() != null) {
-                server.getPluginManager().callEvent(event);
+        synchronized (consoleQueue) {
+            if (!executingCommands) {
+                consoleQueue.add(command);
+                return;
             }
-            if (!event.isCancelled()) {
-                Server.getInstance().getScheduler().scheduleTask(InternalPlugin.INSTANCE, () -> server.executeCommand(event.getSender(), event.getCommand()));
-            }
-        } else {
-            consoleQueue.add(command);
+        }
+        dispatchCommand(command);
+    }
+
+    private void dispatchCommand(String command) {
+        ServerCommandEvent event = new ServerCommandEvent(server.getConsoleSender(), command);
+        if (server.getPluginManager() != null) {
+            server.getPluginManager().callEvent(event);
+        }
+        if (!event.isCancelled()) {
+            server.getScheduler().scheduleTask(InternalPlugin.INSTANCE, () -> server.executeCommand(event.getSender(), event.getCommand()));
         }
     }
 
@@ -48,7 +59,10 @@ public class NukkitConsole extends SimpleTerminalConsole {
 
     @Override
     protected void shutdown() {
-        server.shutdown();
+        // The console thread is interrupted while the server stops, which JLine reports like a Ctrl+C
+        if (server.isRunning()) {
+            server.shutdown();
+        }
     }
 
     @Override
@@ -62,12 +76,39 @@ public class NukkitConsole extends SimpleTerminalConsole {
     }
 
     public boolean isExecutingCommands() {
-        return executingCommands.get();
+        synchronized (consoleQueue) {
+            return executingCommands;
+        }
     }
 
+    /**
+     * Switches between executing console input as commands and queueing it for {@link #readLine()}.
+     * <p>
+     * When execution is switched on, every line still queued - typically commands typed while the
+     * server was starting - is dispatched in the order it was typed instead of being dropped.
+     * Dispatched commands run on the main thread, see {@link #runCommand(String)}.
+     *
+     * @param executingCommands {@code true} to execute console input as commands
+     */
     public void setExecutingCommands(boolean executingCommands) {
-        if (this.executingCommands.compareAndSet(!executingCommands, executingCommands) && executingCommands) {
+        String[] pending;
+        synchronized (consoleQueue) {
+            if (this.executingCommands == executingCommands) {
+                return;
+            }
+            this.executingCommands = executingCommands;
+            if (!executingCommands) {
+                return;
+            }
+            pending = consoleQueue.toArray(String[]::new);
             consoleQueue.clear();
+        }
+        for (String command : pending) {
+            try {
+                dispatchCommand(command);
+            } catch (Exception e) {
+                log.error("Failed to run queued console command {}", command, e);
+            }
         }
     }
 }
