@@ -8,6 +8,7 @@ import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongList;
 import it.unimi.dsi.fastutil.longs.LongLists;
 import lombok.extern.slf4j.Slf4j;
+import net.minecrell.terminalconsole.TerminalConsoleAppender;
 import org.apache.commons.io.FileUtils;
 import org.cloudburstmc.nbt.NBTInputStream;
 import org.cloudburstmc.nbt.NBTOutputStream;
@@ -29,6 +30,7 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnmodifiableView;
+import org.jline.terminal.Terminal;
 import org.powernukkitx.block.BlockComposter;
 import org.powernukkitx.block.BlockLightProperties;
 import org.powernukkitx.block.dispenser.DispenseBehaviorRegister;
@@ -236,7 +238,6 @@ public class Server {
     private final float[] useAverage = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     private float maxTick = 20;
     private float maxUse = 0;
-    private int sendUsageTicker = 0;
     private final NukkitConsole console;
     private final ConsoleThread consoleThread;
     /**
@@ -276,7 +277,7 @@ public class Server {
     private final String dataPath;
     private final String pluginPath;
     public final String structurePath;
-    private final Set<UUID> uniquePlayers = new HashSet<>();
+    private final Set<UUID> uniquePlayers = ConcurrentHashMap.newKeySet();
     private final Map<InetSocketAddress, Player> players = new ConcurrentHashMap<>();
     private final Queue<Player> idleInbound = PlatformDependent.newMpscQueue();
     private volatile boolean waitingForTick;
@@ -744,7 +745,6 @@ public class Server {
         this.pluginManager = new PluginManager(this, this.commandMap);
         this.pluginManager.subscribeToPermission(Server.BROADCAST_CHANNEL_ADMINISTRATIVE, this.consoleSender);
         this.pluginManager.registerInterface(JavaPluginLoader.class);
-        this.console.setExecutingCommands(true);
 
         log.debug("Loading position tracking service");
         this.positionTrackingService = new PositionTrackingService(serverDataDB);
@@ -1186,6 +1186,16 @@ public class Server {
         }
 
         try {
+            log.debug("Waiting for asynchronous tasks");
+            // Level schedulers borrow this pool, so it can only go once every level is unloaded. Async
+            // work still running, such as a plugin saving its data, may read player data, so it has to
+            // finish before the database closes
+            this.scheduler.close();
+        } catch (Throwable e) {
+            log.error("Exception while closing the scheduler", e);
+        }
+
+        try {
             if (positionTrackingService != null) {
                 log.debug("Closing position tracking service");
                 positionTrackingService.close();
@@ -1239,7 +1249,6 @@ public class Server {
             log.error("Exception while closing thread pools", e);
         }
         NukkitMetrics.closeNow();
-        // TODO: Other things
     }
 
     private void beforeStop() {
@@ -1249,6 +1258,9 @@ public class Server {
     }
 
     public void start() {
+        // Console commands run as tasks of the internal plugin, so lines typed while loading stay
+        // queued until it and the other plugins are enabled
+        this.console.setExecutingCommands(true);
         this.loginService.warmUp();
         this.warmLoginPackets();
         for (BanEntry entry : this.getIPBans().getEntires().values()) {
@@ -1540,11 +1552,6 @@ public class Server {
             CompletableFuture.runAsync(this::doAutoSave);
         }
 
-        if (this.sendUsageTicker > 0 && --this.sendUsageTicker == 0) {
-            this.sendUsageTicker = 6000;
-            // TODO: sendUsage
-        }
-
         long nanosPerTick = getNanosPerTick();
 
         int freezableArrayCompressTime = (int) ((nanosPerTick - (System.nanoTime() - tickTimeNano)) / 1_000_000L);
@@ -1642,29 +1649,40 @@ public class Server {
         return "N/A";
     }
 
-    // TODO: Fix title tick
+    /**
+     * Writes the live server stats into the console window title. Does nothing unless ANSI output is
+     * enabled and the server was started with {@code --enable-title}.
+     */
     public void titleTick() {
         if (!PowerNukkitX.ANSI || !PowerNukkitX.TITLE) {
             return;
         }
 
         Runtime runtime = Runtime.getRuntime();
-        double used = NukkitMath.round((double) (runtime.totalMemory() - runtime.freeMemory()) / 1024 / 1024, 2);
-        double max = NukkitMath.round(((double) runtime.maxMemory()) / 1024 / 1024, 2);
-        String usage = Math.round(used / max * 100) + "%";
-        String title = (char) 0x1b + "]0;" + this.getName() + " "
-            + this.getNukkitVersion()
-            + " | " + this.getGitCommit()
-            + " | Online " + this.players.size() + "/" + this.getMaxPlayers()
-            + " | Memory " + usage;
+        long usedMemory = runtime.totalMemory() - runtime.freeMemory();
+        StringBuilder title = new StringBuilder(160)
+            .append("\u001b]0;").append(this.getName()).append(' ').append(this.getNukkitVersion())
+            .append(" | ").append(this.getGitCommit())
+            .append(" | Online ").append(this.players.size()).append('/').append(this.getMaxPlayers())
+            .append(" | Memory ").append(Math.round(usedMemory * 100d / runtime.maxMemory())).append('%');
         if (!PowerNukkitX.shortTitle) {
-            title += " | U " + NukkitMath.round((this.network.getUpload() / 1024 * 1000), 2)
-                + " D " + NukkitMath.round((this.network.getDownload() / 1024 * 1000), 2) + " kB/s";
+            title.append(" | U ").append(NukkitMath.round(this.network.getUpload() / 1024, 2))
+                .append(" D ").append(NukkitMath.round(this.network.getDownload() / 1024, 2)).append(" kB/s");
         }
-        title += " | TPS " + this.getTicksPerSecond()
-            + " | Load " + this.getTickUsage() + "%" + (char) 0x07;
+        title.append(" | TPS ").append(this.getTicksPerSecond())
+            .append(" | Load ").append(this.getTickUsage()).append('%')
+            .append('\u0007');
 
-        System.out.print(title);
+        Terminal terminal = TerminalConsoleAppender.getTerminal();
+        if (terminal == null) {
+            System.out.print(title);
+            System.out.flush();
+            return;
+        }
+        // JLine draws the prompt and the log lines above it through this writer, so going through it
+        // keeps the sequence from being split by a concurrent redraw
+        terminal.writer().print(title);
+        terminal.flush();
     }
 
     public boolean isRunning() {
@@ -1893,7 +1911,6 @@ public class Server {
      *
      * @return {@link ConsoleCommandSender}
      */
-    // TODO: use ticker to check console
     public ConsoleCommandSender getConsoleSender() {
         return consoleSender;
     }
@@ -2036,9 +2053,7 @@ public class Server {
         }
 
         this.players.put(socketAddress, player);
-        if (this.sendUsageTicker > 0) {
-            this.uniquePlayers.add(player.getUniqueId());
-        }
+        this.uniquePlayers.add(player.getUniqueId());
     }
 
     @ApiStatus.Internal
@@ -4356,10 +4371,12 @@ public class Server {
     // Dynamic Properties Helpers end
 
 
-    // TODO: It will block NukkitConsole and cannot be turned off.
     private class ConsoleThread extends Thread implements InterruptibleThread {
         public ConsoleThread() {
             super("Console Thread");
+            // Without a JLine terminal the console blocks on System.in, which no interrupt can wake up,
+            // so it must not be what keeps the JVM alive once the server has stopped
+            setDaemon(true);
         }
 
         @Override
