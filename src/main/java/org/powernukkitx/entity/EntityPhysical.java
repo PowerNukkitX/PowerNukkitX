@@ -139,15 +139,15 @@ public abstract class EntityPhysical extends EntityCreature implements EntityAsy
     public boolean entityBaseTick(int tickDiff) {
         boolean hasUpdate = super.entityBaseTick(tickDiff);
         //handle human entity freeze
-        var collidedWithPowderSnow = this.getTickCachedCollisionBlocks().stream().anyMatch(block -> block.getId() == Block.POWDER_SNOW);
-        if (this.getFreezingTicks() < 140 && collidedWithPowderSnow) {
+        boolean freezing = isFrozenByEffect() || this.getTickCachedCollisionBlocks().stream().anyMatch(block -> block.getId() == Block.POWDER_SNOW);
+        if (this.getFreezingTicks() < 140 && freezing) {
             this.addFreezingTicks(1);
             EntityFreezeEvent event = new EntityFreezeEvent(this);
             this.server.getPluginManager().callEvent(event);
             if (!event.isCancelled()) {
                 //this.setMovementSpeed(); // TODO: Add freeze deceleration to physics entities
             }
-        } else if (this.getFreezingTicks() > 0 && !collidedWithPowderSnow) {
+        } else if (this.getFreezingTicks() > 0 && !freezing) {
             this.addFreezingTicks(-1);
             //this.setMovementSpeed();
         }
