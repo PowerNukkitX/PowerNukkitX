@@ -419,6 +419,11 @@ public class Level implements Metadatable, LiquidUpdateAccess {
     private final Map<UUID, LongOpenHashSet> tickingAreaChunkViews = new HashMap<>();
     // Computation atomicity may be required in addChunkPacket(int, int, DataPacket)
     private final ConcurrentHashMap<Long, Deque<BedrockPacket>> chunkPackets = new ConcurrentHashMap<>();
+    /**
+     * Chunk entity snapshots shared by AI sensors while {@link #sensorSnapshotsEnabled}, see {@link #getSensorEntities(int, int)}.
+     */
+    private final Long2ObjectNonBlockingMap<Entity[]> sensorEntitySnapshots = new Long2ObjectNonBlockingMap<>();
+    private volatile boolean sensorSnapshotsEnabled;
     @NonComputationAtomic
     private final LongArraySet unloadingChunks = new LongArraySet();
     private final Long2ObjectNonBlockingMap<Long> unloadQueue = new Long2ObjectNonBlockingMap<>();
@@ -2205,16 +2210,21 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             if (!this.updateEntities.isEmpty()) {
                 // skip unless previous tick's serial loop saw entity implementing EntityAsyncPrepare
                 if (this.hasAsyncPrepareEntities) {
-                    updateEntities.keySet()
-                        .longParallelStream().forEach(id -> {
-                            Entity entity = this.updateEntities.get(id);
-                            if (entity != null && entity.isAlive() && entity.isInitialized() && entity instanceof EntityAsyncPrepare entityAsyncPrepare) {
-                                try {
-                                    entityAsyncPrepare.asyncPrepare(getTick());
-                                } catch (Exception e) {
+                    this.beginSensorSnapshots();
+                    try {
+                        updateEntities.keySet()
+                            .longParallelStream().forEach(id -> {
+                                Entity entity = this.updateEntities.get(id);
+                                if (entity != null && entity.isAlive() && entity.isInitialized() && entity instanceof EntityAsyncPrepare entityAsyncPrepare) {
+                                    try {
+                                        entityAsyncPrepare.asyncPrepare(getTick());
+                                    } catch (Exception e) {
+                                    }
                                 }
-                            }
-                        });
+                            });
+                    } finally {
+                        this.endSensorSnapshots();
+                    }
                 }
                 boolean seenAsyncPrepare = false;
                 var entityIterator = this.updateEntities.fastKeyIterator();
@@ -5860,6 +5870,59 @@ public class Level implements Metadatable, LiquidUpdateAccess {
     public Map<Long, Entity> getChunkEntities(int X, int Z, boolean loadChunks) {
         IChunk chunk = loadChunks ? this.getChunk(X, Z) : this.getChunkIfLoaded(X, Z);
         return chunk != null ? chunk.getEntities() : Collections.emptyMap();
+    }
+
+    /**
+     * Entities of a loaded chunk, for AI sensors that scan the chunks around a mob.
+     * <p>
+     * While this level runs the parallel AI phase of its tick, every sensor that scans the same chunk gets the
+     * same array, copied from the chunk the first time it is asked for during that phase, so hundreds of mobs
+     * looking at the same chunks no longer walk its entity map once each. Outside that phase every call
+     * returns a fresh copy.
+     * <p>
+     * Behaviours running in the same phase can spawn or remove entities: a spawned entity is seen from the
+     * next tick on, and a removed one can still be in the array, so callers must skip closed entities.
+     * <p>
+     * Safe to call from the AI worker threads of this level. Does not load chunks.
+     *
+     * @return the entities of the chunk, or an empty array if it is not loaded; the array must not be modified
+     */
+    @ApiStatus.Internal
+    public Entity[] getSensorEntities(int chunkX, int chunkZ) {
+        if (!this.sensorSnapshotsEnabled) {
+            return copyChunkEntities(chunkX, chunkZ);
+        }
+        long index = Level.chunkHash(chunkX, chunkZ);
+        Entity[] snapshot = this.sensorEntitySnapshots.get(index);
+        if (snapshot == null) {
+            snapshot = copyChunkEntities(chunkX, chunkZ);
+            Entity[] raced = this.sensorEntitySnapshots.putIfAbsent(index, snapshot);
+            if (raced != null) {
+                snapshot = raced;
+            }
+        }
+        return snapshot;
+    }
+
+    /** Starts sharing chunk snapshots between sensors, see {@link #getSensorEntities(int, int)}. */
+    void beginSensorSnapshots() {
+        this.sensorEntitySnapshots.clear();
+        this.sensorSnapshotsEnabled = true;
+    }
+
+    /** Stops sharing chunk snapshots and drops them. */
+    void endSensorSnapshots() {
+        this.sensorSnapshotsEnabled = false;
+        this.sensorEntitySnapshots.clear();
+    }
+
+    private Entity[] copyChunkEntities(int chunkX, int chunkZ) {
+        IChunk chunk = this.getChunkIfLoaded(chunkX, chunkZ);
+        if (chunk == null) {
+            return Entity.EMPTY_ARRAY;
+        }
+        Map<Long, Entity> entities = chunk.getEntities();
+        return entities.isEmpty() ? Entity.EMPTY_ARRAY : entities.values().toArray(Entity.EMPTY_ARRAY);
     }
 
     public Map<Long, BlockEntity> getChunkBlockEntities(int X, int Z) {

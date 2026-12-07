@@ -49,7 +49,8 @@ public class NearestEntitySensor implements ISensor {
         //Find the nearest player within range
         for (int chunkX = minChunkX; chunkX <= maxChunkX; ++chunkX) {
             for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; ++chunkZ) {
-                for (Entity e : level.getChunkEntities(chunkX, chunkZ, false).values()) {
+                for (Entity e : level.getSensorEntities(chunkX, chunkZ)) {
+                    if (e.isClosed()) continue;
                     if(entityClass.isAssignableFrom(e.getClass())) {
                         double distanceSquared = entity.distanceSquared(e);
                         if (distanceSquared <= rangeSquared && distanceSquared >= minRangeSquared) {
