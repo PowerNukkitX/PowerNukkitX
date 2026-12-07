@@ -68,4 +68,11 @@ class CrashReportTest {
         Assertions.assertEquals("rcon.password=", CrashReport.maskProperty("rcon.password="));
         Assertions.assertEquals("#password=abc", CrashReport.maskProperty("#password=abc"));
     }
+
+    @Test
+    void jvmSystemPropertiesWithSecretsAreMasked() {
+        Assertions.assertEquals(
+                List.of("-Xmx4G", "-Ddb.password=" + CrashReport.MASK, "-Dpnx.logs.dir=logs", "-XX:+UseZGC"),
+                CrashReport.maskJvmArguments(List.of("-Xmx4G", "-Ddb.password=secret", "-Dpnx.logs.dir=logs", "-XX:+UseZGC")));
+    }
 }

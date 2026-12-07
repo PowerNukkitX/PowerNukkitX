@@ -80,7 +80,9 @@ public final class CrashReport {
         report.append("---- PowerNukkitX crash report ----\n")
                 .append("Time: ").append(time).append('\n')
                 .append("Reason: ").append(reason).append('\n')
-                .append("Please attach this file to your report: https://github.com/PowerNukkitX/PowerNukkitX/issues/new\n\n");
+                .append("Please attach this file to your report: https://github.com/PowerNukkitX/PowerNukkitX/issues/new\n")
+                .append("Passwords, tokens and keys are hidden, but the log lines below can contain player names and IP addresses.\n")
+                .append("Read the file before posting it publicly.\n\n");
 
         section(report, "System", () -> system(new StringBuilder()));
         section(report, "Plugins", CrashReport::plugins);
@@ -120,7 +122,7 @@ public final class CrashReport {
                 .append("Memory: ").append((runtime.totalMemory() - runtime.freeMemory()) / mb).append(" MB used, ")
                 .append(runtime.totalMemory() / mb).append(" MB allocated, ")
                 .append(runtime.maxMemory() / mb).append(" MB max\n")
-                .append("JVM arguments: ").append(ManagementFactory.getRuntimeMXBean().getInputArguments()).append('\n');
+                .append("JVM arguments: ").append(maskJvmArguments(ManagementFactory.getRuntimeMXBean().getInputArguments())).append('\n');
         return builder.toString();
     }
 
@@ -153,6 +155,14 @@ public final class CrashReport {
             builder.append(maskProperty(line)).append('\n');
         }
         return builder.toString();
+    }
+
+    static List<String> maskJvmArguments(List<String> arguments) {
+        List<String> masked = new ArrayList<>(arguments.size());
+        for (String argument : arguments) {
+            masked.add(argument.startsWith("-D") ? "-D" + maskProperty(argument.substring(2)) : argument);
+        }
+        return masked;
     }
 
     static String maskProperty(String line) {
