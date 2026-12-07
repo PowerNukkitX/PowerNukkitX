@@ -17,6 +17,8 @@ public final class SetupWizardSupport {
     public static final int DEFAULT_PORT = 19132;
     public static final int DEFAULT_GAMEMODE = 0;
     public static final int DEFAULT_MAX_PLAYERS = 20;
+    public static final int MIN_VIEW_DISTANCE = 2;
+    public static final int MAX_VIEW_DISTANCE = 96;
     private static final String LANGUAGE_CODE_PATTERN = "^[a-z]{3}$";
 
     private SetupWizardSupport() {
@@ -69,6 +71,18 @@ public final class SetupWizardSupport {
             throw new IllegalArgumentException("Max players must be positive");
         }
         return maxPlayers;
+    }
+
+    public static int parseViewDistanceOrDefault(String input, int defaultViewDistance) {
+        String normalized = normalize(input);
+        if (normalized.isEmpty()) {
+            return defaultViewDistance;
+        }
+        int viewDistance = Integer.parseInt(normalized);
+        if (viewDistance < MIN_VIEW_DISTANCE || viewDistance > MAX_VIEW_DISTANCE) {
+            throw new IllegalArgumentException("View distance must be between " + MIN_VIEW_DISTANCE + " and " + MAX_VIEW_DISTANCE);
+        }
+        return viewDistance;
     }
 
     public static boolean parseYesNoOrDefault(String input, boolean defaultValue) {

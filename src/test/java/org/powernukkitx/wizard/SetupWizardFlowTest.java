@@ -84,7 +84,7 @@ class SetupWizardFlowTest {
     @Test
     void fullWalkStoresEveryAnswer() {
         var console = new ScriptedWizardConsole("", "y", "n",
-                "My server", " 25565 ", "1", "50", "Admin1, Admin2", " Y ", "Friend1", "NO", "");
+                "My server", " 25565 ", "1", "50", "Admin1, Admin2", " Y ", "Friend1", "NO", "12", "n", "y", "");
         WizardConfig config = run(console, null, null);
         assertEquals("My server", config.getMotd());
         assertEquals(25565, config.getPort());
@@ -94,14 +94,18 @@ class SetupWizardFlowTest {
         assertTrue(config.isWhitelistEnabled());
         assertEquals(List.of("Friend1"), config.getWhitelistedPlayers());
         assertFalse(config.isQueryEnabled());
-        assertTrue(console.transcript().contains("Step 2/7 - Server port"));
+        assertEquals(12, config.getViewDistance());
+        assertFalse(config.isXboxAuth());
+        assertTrue(config.isLevelThread());
+        assertTrue(console.transcript().contains("Only disable it behind a proxy"));
+        assertTrue(console.transcript().contains("Step 2/10 - Server port"));
         assertTrue(console.transcript().contains("Server port [19132]: "));
         assertEquals(0, console.remaining());
     }
 
     @Test
     void enterOnEveryQuestionKeepsDefaults() {
-        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "", "", "");
+        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "", "", "", "", "", "");
         WizardConfig config = run(console, null, null);
         assertEquals("PowerNukkitX Server", config.getMotd());
         assertEquals(19132, config.getPort());
@@ -110,26 +114,32 @@ class SetupWizardFlowTest {
         assertTrue(config.getOperators().isEmpty());
         assertFalse(config.isWhitelistEnabled());
         assertTrue(config.isQueryEnabled());
+        assertEquals(8, config.getViewDistance());
+        assertTrue(config.isXboxAuth());
+        assertFalse(config.isLevelThread());
         assertEquals(0, console.remaining());
     }
 
     @Test
     void invalidNumbersAreRejectedThenAccepted() {
         var console = new ScriptedWizardConsole("", "y", "n",
-                "", "abc", "70000", "19133", "9", "2", "0", "10", "", "", "maybe", "y", "");
+                "", "abc", "70000", "19133", "9", "2", "0", "10", "", "", "maybe", "y", "x", "1", "97", "16", "", "", "");
         WizardConfig config = run(console, null, null);
         assertEquals(19133, config.getPort());
         assertEquals(2, config.getGamemode());
         assertEquals(10, config.getMaxPlayers());
+        assertEquals(16, config.getViewDistance());
         String out = console.transcript();
         assertTrue(out.contains("Invalid port number. Please enter a valid number."));
         assertTrue(out.contains("between 1 and 65535"));
         assertTrue(out.contains("Invalid input. Please enter 'y' for yes or 'n' for no."));
+        assertTrue(out.contains("Invalid number. Please enter a whole number of chunks."));
+        assertEquals(2, count(out, "View distance must be between 2 and 96 chunks."));
     }
 
     @Test
     void commandLineNameAndPortAreNotAskedDuringTheWalk() {
-        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "");
+        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "", "", "", "");
         WizardConfig config = run(console, "Arg server", 19200);
         assertEquals("Arg server", config.getMotd());
         assertEquals(19200, config.getPort());
@@ -158,7 +168,7 @@ class SetupWizardFlowTest {
 
     @Test
     void recapEditChangesOneValueAndLooksUpAddressesOnce() {
-        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "", "", "2", "19140", "");
+        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "", "", "", "", "", "2", "19140", "");
         WizardConfig config = run(console, null, null);
         assertEquals(19140, config.getPort());
         String out = console.transcript();
@@ -171,17 +181,17 @@ class SetupWizardFlowTest {
 
     @Test
     void recapRejectsJunkChoices() {
-        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "", "",
-                "0", "8", "abc", "99999999999999999999", "-1", "1.5", "");
+        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "", "", "", "", "",
+                "0", "11", "abc", "99999999999999999999", "-1", "1.5", "");
         run(console, null, null);
         String out = console.transcript();
-        assertEquals(6, count(out, "Invalid choice. Enter a number between 1 and 7"));
+        assertEquals(6, count(out, "Invalid choice. Enter a number between 1 and 10"));
         assertEquals(1, count(out, "Review your configuration"));
     }
 
     @Test
     void disablingTheWhitelistFromTheRecapClearsItsNames() {
-        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "y", "A, B", "",
+        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "y", "A, B", "", "", "", "",
                 "6", "n", "");
         WizardConfig config = run(console, null, null);
         assertFalse(config.isWhitelistEnabled());
@@ -190,7 +200,7 @@ class SetupWizardFlowTest {
 
     @Test
     void commandLineValuesAppearInTheRecapAndCanBeEdited() {
-        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "1", "Renamed", "");
+        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "", "", "", "1", "Renamed", "");
         WizardConfig config = run(console, "Arg server", 19200);
         assertEquals("Renamed", config.getMotd());
         assertEquals(19200, config.getPort());
@@ -199,7 +209,7 @@ class SetupWizardFlowTest {
 
     @Test
     void namesInputWithoutAnyNameKeepsTheCurrentList() {
-        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "Admin1", "", "",
+        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "Admin1", "", "", "", "", "",
                 "5", ", ,", "");
         assertEquals(List.of("Admin1"), run(console, null, null).getOperators());
         assertEquals(0, console.remaining());
@@ -207,7 +217,7 @@ class SetupWizardFlowTest {
 
     @Test
     void serverNameIsShownVerbatimInTheRecap() {
-        var console = new ScriptedWizardConsole("", "y", "n", "pnx.setupWizard.skip", "", "", "", "", "", "", "");
+        var console = new ScriptedWizardConsole("", "y", "n", "pnx.setupWizard.skip", "", "", "", "", "", "", "", "", "", "");
         WizardConfig config = run(console, null, null);
         assertEquals("pnx.setupWizard.skip", config.getMotd());
         assertTrue(console.transcript().contains(": pnx.setupWizard.skip"));
@@ -215,7 +225,7 @@ class SetupWizardFlowTest {
 
     @Test
     void outputIsAsciiWhenUnicodeIsUnsupported() {
-        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "", "", "");
+        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "", "", "", "", "", "");
         try (SetupWizard wizard = new SetupWizard(console, environment(true, false))) {
             wizard.run(null, false, false, null, null);
         }
@@ -225,7 +235,7 @@ class SetupWizardFlowTest {
 
     @Test
     void readFailureAtTheRecapStartsTheServer() {
-        WizardConsole failing = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "", "") {
+        WizardConsole failing = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "", "", "", "", "") {
             @Override
             public String readLine(String prompt) {
                 if (remaining() == 0) {

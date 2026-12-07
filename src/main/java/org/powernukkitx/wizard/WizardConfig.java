@@ -38,4 +38,10 @@ public class WizardConfig {
 
     private boolean queryEnabled = true;
 
+    private int viewDistance = 8;
+
+    private boolean xboxAuth = true;
+
+    private boolean levelThread = false;
+
 }

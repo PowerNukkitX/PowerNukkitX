@@ -405,8 +405,30 @@ public class SetupWizard implements AutoCloseable {
                 new WizardStep("pnx.setupWizard.query.label", false,
                         () -> baseLang.tr(wizardConfig.isQueryEnabled() ? "pnx.setupWizard.value.enabled" : "pnx.setupWizard.value.disabled"),
                         () -> wizardConfig.setQueryEnabled(askYesNo("pnx.setupWizard.query.ask", wizardConfig.isQueryEnabled())),
-                        () -> accept(baseLang.tr(wizardConfig.isQueryEnabled() ? "pnx.setupWizard.query.enabled" : "pnx.setupWizard.query.disabled")))
+                        () -> accept(baseLang.tr(wizardConfig.isQueryEnabled() ? "pnx.setupWizard.query.enabled" : "pnx.setupWizard.query.disabled"))),
+                new WizardStep("pnx.setupWizard.viewDistance.label", false,
+                        () -> String.valueOf(wizardConfig.getViewDistance()),
+                        () -> wizardConfig.setViewDistance(askNumber("pnx.setupWizard.viewDistance.label", wizardConfig.getViewDistance(),
+                                SetupWizardSupport::parseViewDistanceOrDefault,
+                                "pnx.setupWizard.viewDistance.invalid", "pnx.setupWizard.viewDistance.invalid.range")),
+                        () -> accept(baseLang.tr("pnx.setupWizard.viewDistance.accept", String.valueOf(wizardConfig.getViewDistance())))),
+                new WizardStep("pnx.setupWizard.xboxAuth.label", false,
+                        () -> baseLang.tr(wizardConfig.isXboxAuth() ? "pnx.setupWizard.value.enabled" : "pnx.setupWizard.value.disabled"),
+                        () -> wizardConfig.setXboxAuth(askYesNo("pnx.setupWizard.xboxAuth.ask", wizardConfig.isXboxAuth())),
+                        this::confirmXboxAuth),
+                new WizardStep("pnx.setupWizard.levelThread.label", false,
+                        () -> baseLang.tr(wizardConfig.isLevelThread() ? "pnx.setupWizard.value.enabled" : "pnx.setupWizard.value.disabled"),
+                        () -> wizardConfig.setLevelThread(askYesNo("pnx.setupWizard.levelThread.ask", wizardConfig.isLevelThread())),
+                        () -> accept(baseLang.tr(wizardConfig.isLevelThread() ? "pnx.setupWizard.levelThread.enabled" : "pnx.setupWizard.levelThread.disabled")))
         );
+    }
+
+    private void confirmXboxAuth() {
+        if (wizardConfig.isXboxAuth()) {
+            accept(baseLang.tr("pnx.setupWizard.xboxAuth.enabled"));
+        } else {
+            warn(baseLang.tr("pnx.setupWizard.xboxAuth.disabled"));
+        }
     }
 
     private void askGamemode() {
