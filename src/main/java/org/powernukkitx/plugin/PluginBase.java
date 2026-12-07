@@ -160,7 +160,11 @@ public abstract class PluginBase implements Plugin {
     }
 
     /**
-     * TODO: FINISH JAVADOC
+     * Finds a command registered by this plugin. The name is looked up as given first, then with this plugin's
+     * lower-cased name as prefix ({@code <plugin>:<name>}).
+     *
+     * @param name the command name, without the leading slash
+     * @return the command, or {@code null} if no command with that name exists or it belongs to another plugin
      */
     @Nullable
     public PluginIdentifiableCommand getCommand(String name) {
