@@ -135,8 +135,13 @@ public class PluginManager {
 
                                 return plugin;
                             }
-                        } catch (Exception e) {
-                            log.error("Could not load plugin", e);
+                        } catch (Exception | LinkageError e) {
+                            String legacyClass = LegacyApiDetector.findLegacyClass(e);
+                            if (legacyClass != null) {
+                                log.error(LegacyApiDetector.message(description.getName(), legacyClass));
+                            } else {
+                                log.error("Could not load plugin", e);
+                            }
                             return null;
                         }
                     }
@@ -471,8 +476,13 @@ public class PluginManager {
                 }
                 plugin.getPluginLoader().enablePlugin(plugin);
             } catch (Throwable e) {
-                log.error("An error occurred while enabling the plugin {}, {}, {}",
-                        plugin.getDescription().getName(), plugin.getDescription().getVersion(), plugin.getDescription().getMain(), e);
+                String legacyClass = LegacyApiDetector.findLegacyClass(e);
+                if (legacyClass != null) {
+                    log.error(LegacyApiDetector.message(plugin.getDescription().getName(), legacyClass));
+                } else {
+                    log.error("An error occurred while enabling the plugin {}, {}, {}",
+                            plugin.getDescription().getName(), plugin.getDescription().getVersion(), plugin.getDescription().getMain(), e);
+                }
                 this.disablePlugin(plugin);
             }
         }
