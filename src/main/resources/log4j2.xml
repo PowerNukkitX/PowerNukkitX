@@ -10,6 +10,10 @@
       -Dpnx.logs.retentionDays    PNX_LOGS_RETENTION_DAYS    90       archives older than this many days are deleted
       -Dpnx.logs.maxTotalSize     PNX_LOGS_MAX_TOTAL_SIZE    5 GB     oldest archives are deleted once all archives together exceed this size
 
+    -Dpnx.logs.format=json writes server.log as one JSON object per line (time, level, thread, logger,
+    message, exception) for log collectors such as Loki or Elasticsearch. The console stays human-readable.
+    This one is a system property only, there is no environment variable for it.
+
     Old archives are only deleted when a rollover happens (at startup, at midnight, or when server.log is full).
 -->
 <Configuration status="WARN">
@@ -29,7 +33,14 @@
             </Filters>
         </TerminalConsole>
         <RollingRandomAccessFile name="File" fileName="${logDir}/server.log" filePattern="${logDir}/%d{yyyy-MM-dd}-%i.log.gz">
-            <PatternLayout pattern="%d{yyy-MM-dd HH:mm:ss} [%t] %level - %msg%n"/>
+            <Select>
+                <SystemPropertyArbiter propertyName="pnx.logs.format" propertyValue="json">
+                    <PatternLayout pattern="{&quot;time&quot;:&quot;%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX}&quot;,&quot;level&quot;:&quot;%level&quot;,&quot;thread&quot;:&quot;%enc{%t}{JSON}&quot;,&quot;logger&quot;:&quot;%enc{%logger}{JSON}&quot;,&quot;message&quot;:&quot;%enc{%msg}{JSON}&quot;,&quot;exception&quot;:&quot;%enc{%throwable}{JSON}&quot;}%n"/>
+                </SystemPropertyArbiter>
+                <DefaultArbiter>
+                    <PatternLayout pattern="%d{yyy-MM-dd HH:mm:ss} [%t] %level - %msg%n"/>
+                </DefaultArbiter>
+            </Select>
             <Policies>
                 <TimeBasedTriggeringPolicy/>
                 <OnStartupTriggeringPolicy/>
