@@ -256,6 +256,8 @@ public interface BlockID {
 
     String BRICK_WALL = "minecraft:brick_wall";
 
+    String BRITTLE_ICE = "minecraft:brittle_ice";
+
     String BROWN_CANDLE = "minecraft:brown_candle";
 
     String BROWN_CANDLE_CAKE = "minecraft:brown_candle_cake";
@@ -303,6 +305,16 @@ public interface BlockID {
     String CAKE = "minecraft:cake";
 
     String CALCITE = "minecraft:calcite";
+
+    String CALCITE_DOUBLE_SLAB = "minecraft:calcite_double_slab";
+
+    String CALCITE_PILLAR = "minecraft:calcite_pillar";
+
+    String CALCITE_SLAB = "minecraft:calcite_slab";
+
+    String CALCITE_STAIRS = "minecraft:calcite_stairs";
+
+    String CALCITE_WALL = "minecraft:calcite_wall";
 
     String CALIBRATED_SCULK_SENSOR = "minecraft:calibrated_sculk_sensor";
 
@@ -388,6 +400,8 @@ public interface BlockID {
 
     String CHISELED_NETHER_BRICKS = "minecraft:chiseled_nether_bricks";
 
+    String CHISELED_PACKED_ICE = "minecraft:chiseled_packed_ice";
+
     String CHISELED_POLISHED_BLACKSTONE = "minecraft:chiseled_polished_blackstone";
 
     String CHISELED_QUARTZ_BLOCK = "minecraft:chiseled_quartz_block";
@@ -397,6 +411,8 @@ public interface BlockID {
     String CHISELED_RESIN_BRICKS = "minecraft:chiseled_resin_bricks";
 
     String CHISELED_SANDSTONE = "minecraft:chiseled_sandstone";
+
+    String CHISELED_SOULSHALE = "minecraft:chiseled_soulshale";
 
     String CHISELED_STONE_BRICKS = "minecraft:chiseled_stone_bricks";
 
@@ -1246,6 +1262,10 @@ public interface BlockID {
 
     String ICE = "minecraft:ice";
 
+    String ICE_CRYSTAL = "minecraft:ice_crystal";
+
+    String ICICLE = "minecraft:icicle";
+
     String INFESTED_CHISELED_STONE_BRICKS = "minecraft:infested_chiseled_stone_bricks";
 
     String INFESTED_COBBLESTONE = "minecraft:infested_cobblestone";
@@ -1680,6 +1700,16 @@ public interface BlockID {
 
     String PACKED_ICE = "minecraft:packed_ice";
 
+    String PACKED_ICE_BRICKS = "minecraft:packed_ice_bricks";
+
+    String PACKED_ICE_BRICK_DOUBLE_SLAB = "minecraft:packed_ice_brick_double_slab";
+
+    String PACKED_ICE_BRICK_SLAB = "minecraft:packed_ice_brick_slab";
+
+    String PACKED_ICE_BRICK_STAIRS = "minecraft:packed_ice_brick_stairs";
+
+    String PACKED_ICE_BRICK_WALL = "minecraft:packed_ice_brick_wall";
+
     String PACKED_MUD = "minecraft:packed_mud";
 
     String PALE_OAK_DOUBLE_SLAB = "minecraft:pale_oak_double_slab";
@@ -1849,6 +1879,26 @@ public interface BlockID {
     String POLISHED_BLACKSTONE_STAIRS = "minecraft:polished_blackstone_stairs";
 
     String POLISHED_BLACKSTONE_WALL = "minecraft:polished_blackstone_wall";
+
+    String POLISHED_CALCITE = "minecraft:polished_calcite";
+
+    String POLISHED_CALCITE_BRICKS = "minecraft:polished_calcite_bricks";
+
+    String POLISHED_CALCITE_BRICK_DOUBLE_SLAB = "minecraft:polished_calcite_brick_double_slab";
+
+    String POLISHED_CALCITE_BRICK_SLAB = "minecraft:polished_calcite_brick_slab";
+
+    String POLISHED_CALCITE_BRICK_STAIRS = "minecraft:polished_calcite_brick_stairs";
+
+    String POLISHED_CALCITE_BRICK_WALL = "minecraft:polished_calcite_brick_wall";
+
+    String POLISHED_CALCITE_DOUBLE_SLAB = "minecraft:polished_calcite_double_slab";
+
+    String POLISHED_CALCITE_SLAB = "minecraft:polished_calcite_slab";
+
+    String POLISHED_CALCITE_STAIRS = "minecraft:polished_calcite_stairs";
+
+    String POLISHED_CALCITE_WALL = "minecraft:polished_calcite_wall";
 
     String POLISHED_DEEPSLATE = "minecraft:polished_deepslate";
 
@@ -2147,6 +2197,16 @@ public interface BlockID {
     String SNIFFER_EGG = "minecraft:sniffer_egg";
 
     String SNOW = "minecraft:snow";
+
+    String SNOW_BRICKS = "minecraft:snow_bricks";
+
+    String SNOW_BRICK_DOUBLE_SLAB = "minecraft:snow_brick_double_slab";
+
+    String SNOW_BRICK_SLAB = "minecraft:snow_brick_slab";
+
+    String SNOW_BRICK_STAIRS = "minecraft:snow_brick_stairs";
+
+    String SNOW_BRICK_WALL = "minecraft:snow_brick_wall";
 
     String SNOW_LAYER = "minecraft:snow_layer";
 
