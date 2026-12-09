@@ -116,6 +116,10 @@ public record PotionType(String name, String stringId, int id, int level, Potion
 
     public static final PotionType INFESTED = new PotionType("Infested", "minecraft:infested", 46, PotionEffectDefinition.INFESTED);
 
+    public static final PotionType FREEZING = new PotionType("Freezing", "minecraft:freezing", 47, PotionEffectDefinition.FREEZING);
+
+    public static final PotionType FREEZING_LONG = new PotionType("Long Freezing", "minecraft:long_freezing", 48, PotionEffectDefinition.FREEZING_LONG);
+
     public List<Effect> getEffects(PotionApplicationMode mode) {
         return effects.getEffects(mode);
     }

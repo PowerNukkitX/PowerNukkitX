@@ -6752,6 +6752,17 @@ public abstract class Entity extends Location implements Metadatable, EntityID {
         this.setDataProperty(ActorDataTypes.FREEZING_EFFECT_STRENGTH, strength);
     }
 
+    /**
+     * Whether the freezing effect can touch this entity at all. Powder snow doesn't ask.
+     */
+    public boolean isImmuneToFreezingEffect() {
+        return this.isUndead();
+    }
+
+    protected boolean isFrozenByEffect() {
+        return this.hasEffect(EffectType.FREEZING) && !this.isOnFire() && !this.isImmuneToFreezingEffect();
+    }
+
     public int getFreezingTicks() {
         return this.freezingTicks;
     }

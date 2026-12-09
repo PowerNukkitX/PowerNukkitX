@@ -43,6 +43,7 @@ public abstract class BlockRedstoneRepeater extends BlockRedstoneDiode {
         }
         BlockFace blockFace = player != null ? BlockFace.fromHorizontalIndex(player.getDirection().getOpposite().getHorizontalIndex()) : BlockFace.SOUTH;
         setPropertyValue(CommonBlockProperties.MINECRAFT_CARDINAL_DIRECTION, CommonPropertyMap.CARDINAL_BLOCKFACE.inverse().get(blockFace));
+        setPropertyValue(CommonBlockProperties.LOCKED, isLocked());
         if (!this.level.setBlock(block, this, true, true)) {
             return false;
         }
@@ -73,6 +74,17 @@ public abstract class BlockRedstoneRepeater extends BlockRedstoneDiode {
     @Override
     protected int getDelay() {
         return (1 + getPropertyValue(REPEATER_DELAY)) * 2;
+    }
+
+    @Override
+    public void updateState() {
+        boolean locked = isLocked();
+        if (getPropertyValue(CommonBlockProperties.LOCKED) != locked) {
+            setPropertyValue(CommonBlockProperties.LOCKED, locked);
+            // only the look changes here, so the neighbours don't need to hear about it
+            this.level.setBlock(this, this, true, false);
+        }
+        super.updateState();
     }
 
     @Override

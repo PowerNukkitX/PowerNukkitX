@@ -1491,6 +1491,37 @@ public final class BlockRegistry implements BlockID, IRegistry<String, Block, Cl
         register0(CINNABAR_BRICK_STAIRS, BlockCinnabarBrickStairs.class);
         register0(POLISHED_CINNABAR_STAIRS, BlockPolishedCinnabarStairs.class);
 
+        register0(PACKED_ICE_BRICKS, BlockPackedIceBricks.class);
+        register0(CHISELED_PACKED_ICE, BlockChiseledPackedIce.class);
+        register0(PACKED_ICE_BRICK_SLAB, BlockPackedIceBrickSlab.class);
+        register0(PACKED_ICE_BRICK_DOUBLE_SLAB, BlockPackedIceBrickDoubleSlab.class);
+        register0(PACKED_ICE_BRICK_STAIRS, BlockPackedIceBrickStairs.class);
+        register0(PACKED_ICE_BRICK_WALL, BlockPackedIceBrickWall.class);
+        register0(SNOW_BRICKS, BlockSnowBricks.class);
+        register0(SNOW_BRICK_SLAB, BlockSnowBrickSlab.class);
+        register0(SNOW_BRICK_DOUBLE_SLAB, BlockSnowBrickDoubleSlab.class);
+        register0(SNOW_BRICK_STAIRS, BlockSnowBrickStairs.class);
+        register0(SNOW_BRICK_WALL, BlockSnowBrickWall.class);
+        register0(CALCITE_SLAB, BlockCalciteSlab.class);
+        register0(CALCITE_DOUBLE_SLAB, BlockCalciteDoubleSlab.class);
+        register0(CALCITE_STAIRS, BlockCalciteStairs.class);
+        register0(CALCITE_WALL, BlockCalciteWall.class);
+        register0(POLISHED_CALCITE, BlockPolishedCalcite.class);
+        register0(POLISHED_CALCITE_SLAB, BlockPolishedCalciteSlab.class);
+        register0(POLISHED_CALCITE_DOUBLE_SLAB, BlockPolishedCalciteDoubleSlab.class);
+        register0(POLISHED_CALCITE_STAIRS, BlockPolishedCalciteStairs.class);
+        register0(POLISHED_CALCITE_WALL, BlockPolishedCalciteWall.class);
+        register0(POLISHED_CALCITE_BRICKS, BlockPolishedCalciteBricks.class);
+        register0(POLISHED_CALCITE_BRICK_SLAB, BlockPolishedCalciteBrickSlab.class);
+        register0(POLISHED_CALCITE_BRICK_DOUBLE_SLAB, BlockPolishedCalciteBrickDoubleSlab.class);
+        register0(POLISHED_CALCITE_BRICK_STAIRS, BlockPolishedCalciteBrickStairs.class);
+        register0(POLISHED_CALCITE_BRICK_WALL, BlockPolishedCalciteBrickWall.class);
+        register0(CHISELED_SOULSHALE, BlockChiseledSoulshale.class);
+        register0(CALCITE_PILLAR, BlockCalcitePillar.class);
+        register0(ICE_CRYSTAL, BlockIceCrystal.class);
+        register0(ICICLE, BlockIcicle.class);
+        register0(BRITTLE_ICE, BlockBrittleIce.class);
+
         buildAliases();
         loadDataDrivenProperties();
     }

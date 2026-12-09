@@ -4,6 +4,8 @@ import org.powernukkitx.Player;
 import org.powernukkitx.ddui.element.LayoutElement;
 import org.powernukkitx.ddui.properties.DataDrivenProperty;
 import org.powernukkitx.ddui.properties.ObjectProperty;
+import org.powernukkitx.network.NetworkConstants;
+import lombok.extern.slf4j.Slf4j;
 import org.cloudburstmc.protocol.bedrock.data.ddui.DataStoreChange;
 import org.cloudburstmc.protocol.bedrock.packet.ClientboundDataDrivenUICloseScreenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ClientboundDataDrivenUIShowScreenPacket;
@@ -19,12 +21,22 @@ import java.util.concurrent.atomic.AtomicInteger;
  * @author xRookieFight
  * @since 06/03/2026
  */
+@Slf4j
 public abstract class DataDrivenScreen extends ObjectProperty<Object> {
 
     private static final AtomicInteger FORM_ID_COUNTER = new AtomicInteger(0);
 
     private static final Map<Player, Map<Integer, DataDrivenScreen>> PLAYER_DDUI_SCREENS =
             new ConcurrentHashMap<>();
+
+    /**
+     * Whether screens can be sent with the current protocol.
+     */
+    public static boolean isSupported() {
+        // hmm, 1.26.70 squeezes store, property and path into one variable name and nobody documents how,
+        // sending the old fields only breaks the packet
+        return NetworkConstants.CODEC.getProtocolVersion() < 2259;
+    }
 
     public abstract String getIdentifier();
 
@@ -53,7 +65,16 @@ public abstract class DataDrivenScreen extends ObjectProperty<Object> {
         this.setProperty(layout);
     }
 
+    /**
+     * Shows the screen to a player. Does nothing but log a warning while {@link #isSupported()} is false.
+     */
     public void show(Player player) {
+        if (!isSupported()) {
+            log.warn("Not showing {} to {}, data driven screens are not supported on Bedrock {} yet",
+                    getIdentifier(), player.getName(), NetworkConstants.CODEC.getMinecraftVersion());
+            return;
+        }
+
         // Close any existing screen for this player first
         Map<Integer, DataDrivenScreen> existing = PLAYER_DDUI_SCREENS.remove(player);
         if (existing != null) {
