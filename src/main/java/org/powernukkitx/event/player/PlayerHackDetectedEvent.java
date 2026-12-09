@@ -34,6 +34,8 @@ public class PlayerHackDetectedEvent extends PlayerEvent {
         PERMISSION_REQUEST,
         INVALID_PVP,
         INVALID_PVE,
-        BAD_PACKET
+        BAD_PACKET,
+        MOVEMENT,
+        FAST_BREAK
     }
 }

@@ -245,6 +245,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     private static final double CREATIVE_BLOCK_REACH = 13;
     private static final double SURVIVAL_BLOCK_REACH = 7;
     private static final long POST_TELEPORT_GRACE_MS = 1000L;
+    private static final double BREAK_TIME_RATIO = 0.8;
+    private static final long BREAK_TIME_TOLERANCE_MS = 150L;
     private static final int INITIAL_CHUNK_RADIUS = 4;
     private static final int MIN_CLIENT_REQUESTED_CHUNK_RADIUS = 5;
     private static final int INITIAL_SPAWN_CHUNK_LIMIT = 94;
@@ -335,6 +337,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     private boolean customNbtExposed;
     protected final PlayerCamera camera = new PlayerCamera(this);
     protected boolean checkMovement = true;
+    protected final ServerMovementValidator movementValidator = new ServerMovementValidator(this);
     protected PlayerFood foodData = null;
     protected boolean enableClientCommand = true;
     protected int formWindowCount = 0;
@@ -753,6 +756,62 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         resetBlockBreak();
     }
 
+    /**
+     * Checks the predicted break against the last started block and its required mining time.
+     * Call from the player's packet handling thread. Creative players bypass the timing check.
+     *
+     * @param blockPos non-null position predicted to have been broken
+     * @return whether the prediction satisfies the server's timing tolerance
+     */
+    public boolean canCompleteBlockBreak(@NotNull BlockVector3 blockPos) {
+        if (this.isCreative()) {
+            return true;
+        }
+        if (this.lastBreakPosition == null || !this.lastBreakPosition.equals(blockPos)) {
+            return false;
+        }
+        Block target = this.level.getBlock(blockPos.asVector3());
+        Item hand = this.inventory.getItemInMainHand();
+        double required = target instanceof CustomBlock customBlock ? customBlock.breakTime(hand, this) : target.calculateBreakTime(hand, this);
+        if (!Double.isFinite(required) || required > MAX_BLOCK_BREAK_SECONDS) {
+            return false;
+        }
+        long elapsed = System.currentTimeMillis() - this.lastBreak;
+        return elapsed + BREAK_TIME_TOLERANCE_MS >= (long) (required * 1000 * BREAK_TIME_RATIO);
+    }
+
+    /**
+     * Reports a rejected break, aborts mining, and resends the block and held item to this player.
+     * Call from the player's packet handling thread.
+     *
+     * @param blockPos non-null position of the rejected prediction
+     */
+    public void rejectBlockBreak(@NotNull BlockVector3 blockPos) {
+        this.reportHack(PlayerHackDetectedEvent.HackType.FAST_BREAK);
+        this.onBlockBreakAbort(blockPos.asVector3());
+        this.level.sendBlocks(new Player[]{this}, new Block[]{this.level.getBlock(blockPos.asVector3())}, UpdateBlockPacket.FLAG_ALL_PRIORITY, 0);
+        this.inventory.sendHeldItem(this);
+    }
+
+    /**
+     * Fires a hack detection event without a default kick; plugins may request a kick.
+     * Call from the player's packet handling thread.
+     *
+     * @param type non-null detection category
+     */
+    public void reportHack(@NotNull PlayerHackDetectedEvent.HackType type) {
+        PlayerHackDetectedEvent event = new PlayerHackDetectedEvent(this, type);
+        event.setKick(false);
+        this.server.getPluginManager().callEvent(event);
+        if (event.isKick()) {
+            this.kick(PlayerKickEvent.Reason.UNKNOWN, "Invalid action: " + type);
+        }
+    }
+
+    boolean isInTeleportGrace() {
+        return this.lastTeleportMessage != null && System.currentTimeMillis() - this.lastTeleportMessage.right() < POST_TELEPORT_GRACE_MS;
+    }
+
     public void onBlockBreakComplete(BlockVector3 blockPos, BlockFace face) {
         if (!this.spawned || !this.isAlive()) {
             return;
@@ -1098,8 +1157,9 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         var revertPos = this.getLocation().clone();
         double distanceSquared = clientPos.distanceSquared(this);
         //before check
-        if (isCheckingMovement() && distanceSquared > 128) {
+        if (isCheckingMovement() && (distanceSquared > 128 || !this.movementValidator.isValid(clientPos))) {
             invalidMotion = true;
+            this.reportHack(PlayerHackDetectedEvent.HackType.MOVEMENT);
         } else if (!isMovementChunkReady(this.chunk)) {
             IChunk chunk = this.level.getChunk(clientPos.getChunkX(), clientPos.getChunkZ(), false);
             this.chunk = chunk;
@@ -3725,6 +3785,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     @Override
     public boolean setMotion(Vector3 motion) {
         if (super.setMotion(motion)) {
+            this.movementValidator.onServerMotion();
             if (this.chunk != null) {
                 this.addMotion(this.motionX, this.motionY, this.motionZ);  // Send it to others
                 final SetActorMotionPacket packet = new SetActorMotionPacket();

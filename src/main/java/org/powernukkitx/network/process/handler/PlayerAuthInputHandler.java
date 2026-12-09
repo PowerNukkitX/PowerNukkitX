@@ -7,6 +7,7 @@ import org.powernukkitx.Server;
 import org.powernukkitx.entity.Entity;
 import org.powernukkitx.entity.EntityPhysical;
 import org.powernukkitx.entity.item.EntityBoat;
+import org.powernukkitx.item.ItemID;
 import org.powernukkitx.event.player.*;
 import org.powernukkitx.level.Location;
 import org.powernukkitx.math.BlockFace;
@@ -23,7 +24,9 @@ import org.cloudburstmc.protocol.bedrock.data.PlayerActionType;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
 import org.cloudburstmc.protocol.bedrock.data.PlayerBlockActionData;
 import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
+import org.cloudburstmc.protocol.bedrock.data.actor.MoveActorAbsoluteData;
 import org.cloudburstmc.protocol.bedrock.packet.ItemStackRequestPacket;
+import org.cloudburstmc.protocol.bedrock.packet.MoveActorAbsolutePacket;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
 
 /**
@@ -31,6 +34,9 @@ import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
  */
 @Slf4j
 public class PlayerAuthInputHandler implements PacketHandler<PlayerAuthInputPacket> {
+
+    private static final int MIN_SPRINT_FOOD = 6;
+    private static final double MAX_VEHICLE_STEP_SQUARED = 25.0;
 
     @Override
     public void handle(PlayerAuthInputPacket packet, PlayerSessionHolder holder, Server server) {
@@ -50,6 +56,9 @@ public class PlayerAuthInputHandler implements PacketHandler<PlayerAuthInputPack
 
         if (packet.getInputData().contains(PlayerAuthInputData.START_SPRINTING)) {
             PlayerToggleSprintEvent event = new PlayerToggleSprintEvent(player, true);
+            if (!canStartSprinting(player)) {
+                event.setCancelled();
+            }
             player.getServer().getPluginManager().callEvent(event);
             if (event.isCancelled()) {
                 player.sendData(player);
@@ -98,6 +107,9 @@ public class PlayerAuthInputHandler implements PacketHandler<PlayerAuthInputPack
         }
         if (packet.getInputData().contains(PlayerAuthInputData.START_SWIMMING)) {
             var playerSwimmingEvent = new PlayerToggleSwimEvent(player, true);
+            if (!player.isTouchingWater() && !player.isInsideOfWater()) {
+                playerSwimmingEvent.setCancelled();
+            }
             player.getServer().getPluginManager().callEvent(playerSwimmingEvent);
             if (playerSwimmingEvent.isCancelled()) {
                 player.sendData(player);
@@ -136,6 +148,9 @@ public class PlayerAuthInputHandler implements PacketHandler<PlayerAuthInputPack
 
         if (packet.getInputData().contains(PlayerAuthInputData.START_GLIDING)) {
             var playerToggleGlideEvent = new PlayerToggleGlideEvent(player, true);
+            if (!canStartGliding(player)) {
+                playerToggleGlideEvent.setCancelled();
+            }
             player.getServer().getPluginManager().callEvent(playerToggleGlideEvent);
             if (playerToggleGlideEvent.isCancelled()) {
                 player.sendData(player);
@@ -267,7 +282,14 @@ public class PlayerAuthInputHandler implements PacketHandler<PlayerAuthInputPack
                 switch (action.getPlayerActionType()) {
                     case START_DESTROY_BLOCK -> playerHandle.onBlockBreakStart(Vector3.fromNetwork(blockPos.toFloat()), blockFace);
                     case ABORT_DESTROY_BLOCK -> playerHandle.onBlockBreakAbort(Vector3.fromNetwork(blockPos.toFloat()));
-                    case PREDICT_DESTROY_BLOCK -> playerHandle.onBlockBreakComplete(BlockVector3.fromNetwork(blockPos), blockFace);
+                    case PREDICT_DESTROY_BLOCK -> {
+                        BlockVector3 predicted = BlockVector3.fromNetwork(blockPos);
+                        if (player.canCompleteBlockBreak(predicted)) {
+                            playerHandle.onBlockBreakComplete(predicted, blockFace);
+                        } else {
+                            player.rejectBlockBreak(predicted);
+                        }
+                    }
 
                 }
                 player.setLastBlockAction(action);
@@ -280,6 +302,34 @@ public class PlayerAuthInputHandler implements PacketHandler<PlayerAuthInputPack
             itemStackRequestPacket.getRequests().add(packet.getItemStackRequest());
             PacketHandlerRegistry.getPacketHandler(ItemStackRequestPacket.class).handle(itemStackRequestPacket, holder, server);
         }
+    }
+
+    private static boolean canStartSprinting(Player player) {
+        if (player.isCreative() || player.isSpectator()) {
+            return true;
+        }
+        return !player.isSneaking()
+                && (!player.getFoodData().isEnabled() || player.getFoodData().getFood() > MIN_SPRINT_FOOD);
+    }
+
+    private static boolean canStartGliding(Player player) {
+        return !player.isOnGround()
+                && player.getRiding() == null
+                && ItemID.ELYTRA.equals(player.getInventory().getChestplate().getId());
+    }
+
+    private static void resyncVehicle(Player player, Entity vehicle) {
+        MoveActorAbsoluteData moveData = new MoveActorAbsoluteData();
+        moveData.setActorRuntimeID(vehicle.runtimeId());
+        moveData.setOnGround(vehicle.isOnGround());
+        moveData.setTeleported(true);
+        float baseOffset = vehicle instanceof EntityBoat boat ? boat.getBaseOffset() : 0f;
+        moveData.setPos(vehicle.getPosition().toNetwork().add(0f, baseOffset, 0f));
+        moveData.setRotation(org.cloudburstmc.math.vector.Vector3f.from(vehicle.pitch, vehicle.yaw, vehicle.headYaw));
+
+        MoveActorAbsolutePacket packet = new MoveActorAbsolutePacket();
+        packet.setMoveData(moveData);
+        player.sendPacket(packet);
     }
 
     private static void syncMountedPlayerRotationFromInput(Player player, PlayerAuthInputPacket pk) {
@@ -341,6 +391,12 @@ public class PlayerAuthInputHandler implements PacketHandler<PlayerAuthInputPack
 
         if (vehicleYaw < 0) vehicleYaw += 360;
         if (vehiclePitch < 0) vehiclePitch += 360;
+
+        if (vehiclePosition.distanceSquared(vehicle) > MAX_VEHICLE_STEP_SQUARED) {
+            player.reportHack(PlayerHackDetectedEvent.HackType.MOVEMENT);
+            resyncVehicle(player, vehicle);
+            return;
+        }
 
         if (vehiclePosition.distanceSquared(vehicle) > 0.0001d) {
             vehicle.setPosition(vehiclePosition);
