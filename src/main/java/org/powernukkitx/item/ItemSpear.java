@@ -78,6 +78,17 @@ public abstract class ItemSpear extends ItemTool {
     }
 
     public void onSpearStab(Player player, float movementSpeed) {
+        onSpearStab(player, movementSpeed, null);
+    }
+
+    /**
+     * Jab (left click). The stab is an area attack: every living entity in the cone is hit.
+     *
+     * @param clicked the entity the player left-clicked, or {@code null} when the click hit no entity.
+     *                It is always hit, even when it is closer than {@link #JAB_MIN_REACH} or outside the cone,
+     *                because the client already validated the click against it.
+     */
+    public void onSpearStab(Player player, float movementSpeed, @Nullable Entity clicked) {
         if (!player.isItemCoolDownEnd(JAB_COOLDOWN_KEY)) return;
 
         player.setItemCoolDown(getBedrockJabCooldownTicks(), JAB_COOLDOWN_KEY);
@@ -112,16 +123,18 @@ public abstract class ItemSpear extends ItemTool {
             if (entity == riding) continue;
             if (!(entity instanceof EntityLiving living) || !living.isAlive()) continue;
 
-            Vector3 targetPos = entity.getPosition().add(0, living.getEyeHeight() * 0.5, 0);
+            if (entity != clicked) {
+                Vector3 targetPos = entity.getPosition().add(0, living.getEyeHeight() * 0.5, 0);
 
-            double distance = eyePos.distance(targetPos);
-            if (distance > maxDistance) continue;
-            if (!lunge && distance < JAB_MIN_REACH) continue;
+                double distance = eyePos.distance(targetPos);
+                if (distance > maxDistance) continue;
+                if (!lunge && distance < JAB_MIN_REACH) continue;
 
-            Vector3 toEntity = targetPos.subtract(eyePos).normalize();
-            double dot = direction.dot(toEntity);
+                Vector3 toEntity = targetPos.subtract(eyePos).normalize();
+                double dot = direction.dot(toEntity);
 
-            if (dot < minDot) continue;
+                if (dot < minDot) continue;
+            }
 
             // The stab is an area attack: every valid target in the cone is hit, not only the closest one.
             EntityDamageByEntityEvent damageEvent = new EntityDamageByEntityEvent(
