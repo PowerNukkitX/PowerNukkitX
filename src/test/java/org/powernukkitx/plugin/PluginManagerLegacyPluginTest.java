@@ -10,29 +10,27 @@ import java.io.File;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-class LegacyApiDetectorTest {
+class PluginManagerLegacyPluginTest {
 
     @Test
-    void findsLegacyClassInSlashAndDotForms() {
-        Assertions.assertEquals("cn.nukkit.plugin.PluginBase",
-                LegacyApiDetector.findLegacyClass(new NoClassDefFoundError("cn/nukkit/plugin/PluginBase")));
-        Assertions.assertEquals("cn.nukkit.Player",
-                LegacyApiDetector.findLegacyClass(new ClassNotFoundException("cn.nukkit.Player")));
+    void detectsLegacyClassInSlashAndDotForms() {
+        Assertions.assertTrue(PluginManager.logLegacyNukkitPlugin("OldPlugin", new NoClassDefFoundError("cn/nukkit/plugin/PluginBase")));
+        Assertions.assertTrue(PluginManager.logLegacyNukkitPlugin("OldPlugin", new ClassNotFoundException("cn.nukkit.Player")));
     }
 
     @Test
-    void findsLegacyClassDeepInTheCauseChain() {
+    void detectsLegacyClassDeepInTheCauseChain() {
         Throwable wrapped = new RuntimeException("enable failed",
                 new IllegalStateException(new NoClassDefFoundError("cn/nukkit/event/Listener")));
-        Assertions.assertEquals("cn.nukkit.event.Listener", LegacyApiDetector.findLegacyClass(wrapped));
+        Assertions.assertTrue(PluginManager.logLegacyNukkitPlugin("OldPlugin", wrapped));
     }
 
     @Test
     void ignoresOtherFailures() {
-        Assertions.assertNull(LegacyApiDetector.findLegacyClass(null));
-        Assertions.assertNull(LegacyApiDetector.findLegacyClass(new NoClassDefFoundError("com/example/Missing")));
-        Assertions.assertNull(LegacyApiDetector.findLegacyClass(new NoClassDefFoundError()));
-        Assertions.assertNull(LegacyApiDetector.findLegacyClass(new IllegalStateException("cn/nukkit/Player")));
+        Assertions.assertFalse(PluginManager.logLegacyNukkitPlugin("OldPlugin", null));
+        Assertions.assertFalse(PluginManager.logLegacyNukkitPlugin("OldPlugin", new NoClassDefFoundError("com/example/Missing")));
+        Assertions.assertFalse(PluginManager.logLegacyNukkitPlugin("OldPlugin", new NoClassDefFoundError()));
+        Assertions.assertFalse(PluginManager.logLegacyNukkitPlugin("OldPlugin", new IllegalStateException("cn/nukkit/Player")));
     }
 
     @Test
