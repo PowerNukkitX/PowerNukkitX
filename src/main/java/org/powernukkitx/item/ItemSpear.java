@@ -78,6 +78,14 @@ public abstract class ItemSpear extends ItemTool {
     }
 
     public void onSpearStab(Player player, float movementSpeed) {
+        onSpearStab(player, movementSpeed, null);
+    }
+
+    /**
+     * Jab from an attack on a specific entity (Bedrock left click). The clicked entity is always hit,
+     * even if the view ray misses it at point-blank range. Pass null for an air jab.
+     */
+    public void onSpearStab(Player player, float movementSpeed, @Nullable Entity clicked) {
         if (!player.isItemCoolDownEnd(JAB_COOLDOWN_KEY)) return;
 
         player.setItemCoolDown(getBedrockJabCooldownTicks(), JAB_COOLDOWN_KEY);
@@ -124,6 +132,11 @@ public abstract class ItemSpear extends ItemTool {
             if (!hit) continue;
 
             targets.add(entity);
+        }
+
+        // A left click names its target: hit it even when the view ray misses at point-blank range.
+        if (clicked != null && !targets.contains(clicked)) {
+            targets.add(clicked);
         }
 
         if (!targets.isEmpty()) {

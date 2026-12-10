@@ -241,6 +241,15 @@ public class InventoryTransactionHandler implements PacketHandler<InventoryTrans
 
             player.interruptShieldBlockingForAttack();
 
+            // Bedrock: a spear's left click is its jab, an area attack that hits every valid target in the cone.
+            if (item instanceof ItemSpear spear) {
+                float spearSpeed = player.getRiding() != null
+                        ? (float) player.getRiding().getMotion().length()
+                        : player.getMovementSpeed();
+                spear.onSpearStab(player, spearSpeed, target);
+                return;
+            }
+
             float itemDamage = item.getAttackDamage(player);
             Enchantment[] enchantments = item.getEnchantments();
             if (item.applyEnchantments()) {
