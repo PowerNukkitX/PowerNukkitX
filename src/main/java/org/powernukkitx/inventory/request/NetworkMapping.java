@@ -5,6 +5,7 @@ import org.powernukkitx.entity.Entity;
 import org.powernukkitx.inventory.CraftTypeInventory;
 import org.powernukkitx.inventory.Inventory;
 import org.powernukkitx.inventory.InventoryHolder;
+import org.powernukkitx.inventory.VirtualInventory;
 import org.powernukkitx.inventory.fake.FakeInventory;
 import org.powernukkitx.item.Item;
 import org.powernukkitx.item.StorageItem;
@@ -67,6 +68,9 @@ public class NetworkMapping {
                     throw new IllegalArgumentException("Can't handle inventory: %s when an ItemStackRequest is received!".formatted(containerSlotType.name().toUpperCase(Locale.ENGLISH)));
                 }
             }
+            case VIRTUAL_CONTAINER -> player.getTopWindow()
+                    .filter(VirtualInventory.class::isInstance)
+                    .orElseThrow(() -> new IllegalArgumentException("Can't handle a virtual container when none is open!"));
             case CRAFTING_INPUT_CONTAINER -> {
                 var topWindow = player.getTopWindow();
 

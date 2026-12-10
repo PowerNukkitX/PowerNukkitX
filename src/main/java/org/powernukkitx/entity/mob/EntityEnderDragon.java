@@ -234,6 +234,11 @@ public class EntityEnderDragon extends EntityBoss implements EntityFlyable {
     }
 
     @Override
+    public boolean isImmuneToFreezingEffect() {
+        return true;
+    }
+
+    @Override
     public String getOriginalName() {
         return "Ender Dragon";
     }

@@ -210,6 +210,14 @@ public record PotionEffectDefinition(Function<PotionApplicationMode, List<Effect
             new EffectInfested().setDuration(duration)
     ));
 
+    public static final PotionEffectDefinition FREEZING = of(900, duration -> List.of(
+            new EffectFreezing().setDuration(duration)
+    ));
+
+    public static final PotionEffectDefinition FREEZING_LONG = of(1800, duration -> List.of(
+            new EffectFreezing().setDuration(duration)
+    ));
+
     public List<Effect> getEffects(PotionApplicationMode mode) {
         return supplier.apply(mode);
     }

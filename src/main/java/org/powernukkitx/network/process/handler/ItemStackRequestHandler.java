@@ -7,6 +7,7 @@ import org.powernukkitx.Server;
 import org.powernukkitx.event.inventory.ItemStackRequestActionEvent;
 import org.powernukkitx.event.player.PlayerTransferItemEvent;
 import org.powernukkitx.inventory.Inventory;
+import org.powernukkitx.inventory.VirtualInventory;
 import org.powernukkitx.inventory.fake.FakeInventory;
 import org.powernukkitx.inventory.request.*;
 import org.powernukkitx.item.Item;
@@ -120,6 +121,13 @@ public class ItemStackRequestHandler implements PacketHandler<ItemStackRequestPa
                 Optional<Inventory> topWindow = player.getTopWindow();
                 if (topWindow.isPresent() && topWindow.get() instanceof FakeInventory fakeInventory) {
                     fakeInventory.handle(event);
+                } else if (topWindow.isPresent() && topWindow.get() instanceof VirtualInventory virtualInventory) {
+                    try {
+                        virtualInventory.handle(event);
+                    } catch (IllegalArgumentException e) {
+                        log.debug("Rejected item stack request action {} from {}", action.getType(), player.getName(), e);
+                        event.setCancelled(true);
+                    }
                 }
 
                 ActionResponse response;

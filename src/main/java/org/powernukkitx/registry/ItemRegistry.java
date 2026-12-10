@@ -690,6 +690,9 @@ public final class ItemRegistry implements ItemID, IRegistry<String, Item, Class
             register(SULFUR_CUBE_SPAWN_EGG, ItemSulfurCubeSpawnEgg.class);
             register(MUSIC_DISC_BOUNCE, ItemMusicDiscBounce.class);
             register(SULFUR_CUBE_BUCKET, ItemSulfurCubeBucket.class);
+            register(FROSTBITE_SPAWN_EGG, ItemFrostbiteSpawnEgg.class);
+            register(ICE_BALL, ItemIceBall.class);
+            register(MUSIC_DISC_FLURRY, ItemMusicDiscFlurry.class);
 
             registerBlockItem();
         } catch (RegisterException e) {
