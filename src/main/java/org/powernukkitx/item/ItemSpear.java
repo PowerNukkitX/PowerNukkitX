@@ -13,6 +13,9 @@ import org.powernukkitx.level.Location;
 import org.powernukkitx.level.Sound;
 import org.powernukkitx.math.AxisAlignedBB;
 import org.powernukkitx.math.Vector3;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.WeakHashMap;
 import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
 import org.jetbrains.annotations.Nullable;
 
@@ -31,6 +34,41 @@ public abstract class ItemSpear extends ItemTool {
     public int MINIMUM_LUNGE_FOOD = 6;
     public int BASE_LUNGE_EXHAUST = 4;
 
+    /** Search radius (blocks) for a sprint lunge target. */
+    public static final double LUNGE_REACH = 5.0;
+    /** Longest reach (blocks) for a standing jab target. Bedrock wiki: spear jab maximum 4. */
+    public static final double JAB_REACH = SpearRules.JAB_MAX_REACH;
+    /** Shortest reach (blocks) for a jab. Closer targets are not hit. Bedrock wiki: spear minimum 2. */
+    public static final double JAB_MIN_REACH = SpearRules.JAB_MIN_REACH;
+    /** Minimum dot product between the look direction and the target direction for a jab (about 30 degrees). */
+    public static final double JAB_MIN_DOT = 0.866;
+
+    /** Shared use-cooldown key: Bedrock jab cooldown applies to every spear tier in the inventory. */
+    public static final String JAB_COOLDOWN_KEY = "powernukkitx:spear_jab";
+    /** Separate key: a charge attack can run while the jab cooldown is active. */
+    public static final String CHARGE_COOLDOWN_KEY = "powernukkitx:spear_charge";
+
+    /** Bedrock jab use cooldown in ticks, by tier. See {@link SpearRules}. */
+    public int getBedrockJabCooldownTicks() {
+        return SpearRules.jabCooldownTicks(this.getTier());
+    }
+
+    /** Charge damage multiplier by tier. See {@link SpearRules}. */
+    public double getChargeDamageMultiplier() {
+        return SpearRules.chargeMultiplier(this.getTier());
+    }
+
+    /**
+     * A stab is a lunge only when the player is moving fast enough and is sprinting or riding.
+     * Every other stab is a standing jab.
+     */
+    public static boolean isLunge(float movementSpeed, boolean sprinting, boolean riding) {
+        return movementSpeed >= MIN_LUNGE_SPEED && (sprinting || riding);
+    }
+
+    /** Same value as {@link #MINIMUM_SPEED}, kept static so {@link #isLunge} can be tested without an item instance. */
+    public static final float MIN_LUNGE_SPEED = 0.13f;
+
     public ItemSpear(String id, Integer meta, int count, String name) {
         this(id, meta, count, name, DEFINITION);
     }
@@ -40,25 +78,22 @@ public abstract class ItemSpear extends ItemTool {
     }
 
     public void onSpearStab(Player player, float movementSpeed) {
-        if (!player.isItemCoolDownEnd(this.getIdentifier())) return;
+        if (!player.isItemCoolDownEnd(JAB_COOLDOWN_KEY)) return;
 
-        player.setItemCoolDown(20, this.getIdentifier());
+        player.setItemCoolDown(getBedrockJabCooldownTicks(), JAB_COOLDOWN_KEY);
 
         PlayerSpearStabEvent event = new PlayerSpearStabEvent(player, this, movementSpeed);
         player.getServer().getPluginManager().callEvent(event);
 
         if (event.isCancelled()) return;
 
-        applyLunge(player);
-
         Entity riding = player.getRiding();
+        // Only a sprint (or riding) with enough speed is a lunge. Any other stab is a standing jab, which
+        // still hits a target in front of the player, just at a shorter reach.
+        boolean lunge = isLunge(movementSpeed, player.isSprinting(), riding != null);
 
-        if (movementSpeed < MINIMUM_SPEED || (!player.isSprinting() && riding == null)) {
-            SoundEvent missSound = getMissSound();
-            if (missSound != null) {
-                player.getLevel().addLevelSoundEvent(player.getPosition(), missSound);
-            }
-            return;
+        if (lunge) {
+            applyLunge(player);
         }
 
         Level level = player.getLevel();
@@ -67,8 +102,8 @@ public abstract class ItemSpear extends ItemTool {
         Vector3 eyePos = loc.add(0, player.getEyeHeight(), 0);
         Vector3 direction = player.getDirectionVector().normalize();
 
-        double maxDistance = 5.0;
-        double minDot = riding != null ? 0.75 : 0.866;
+        double maxDistance = lunge ? LUNGE_REACH : JAB_REACH;
+        double minDot = lunge && riding != null ? 0.75 : JAB_MIN_DOT;
         double bestScore = -1;
 
         Entity target = null;
@@ -83,6 +118,7 @@ public abstract class ItemSpear extends ItemTool {
 
             double distance = eyePos.distance(targetPos);
             if (distance > maxDistance) continue;
+            if (!lunge && distance < JAB_MIN_REACH) continue;
 
             Vector3 toEntity = targetPos.subtract(eyePos).normalize();
             double dot = direction.dot(toEntity);
@@ -115,6 +151,29 @@ public abstract class ItemSpear extends ItemTool {
                 level.addLevelSoundEvent(player.getPosition(), missSound);
             }
         }
+    }
+
+    /**
+     * Closing speed in blocks per second: how fast the player and target approach each other.
+     * The player's share is the forward component of their speed toward the target. The target's share is
+     * its own velocity toward the player.
+     */
+    public static double closingSpeedBps(Player player, Entity target, float playerSpeed) {
+        Vector3 toTarget = target.getPosition().subtract(player.getPosition());
+        double horizontal = Math.hypot(toTarget.x, toTarget.z);
+        if (horizontal < 1e-6) return 0.0;
+        double tx = toTarget.x / horizontal;
+        double tz = toTarget.z / horizontal;
+
+        Vector3 look = player.getDirectionVector();
+        double lookLen = Math.hypot(look.x, look.z);
+        double forward = lookLen < 1e-6 ? 0.0 : Math.max(0.0, (look.x / lookLen) * tx + (look.z / lookLen) * tz);
+        double playerBps = playerSpeed * SpearRules.BLOCKS_PER_SECOND_PER_SPEED;
+
+        Vector3 targetVel = target.getMotion();
+        double targetApproach = Math.max(0.0, -(targetVel.x * tx + targetVel.z * tz)) * 20.0;
+
+        return playerBps * forward + targetApproach;
     }
 
     public float getJabDamage() {
@@ -167,17 +226,24 @@ public abstract class ItemSpear extends ItemTool {
 
     @Override
     public void whileUsing(Player player) {
-        if (!player.isItemCoolDownEnd(this.getIdentifier())) return;
+        int now = player.getServer().getTick();
+        ChargeState charge = CHARGES.computeIfAbsent(player, p -> new ChargeState());
+        if (now - charge.lastTick > SpearRules.CHARGE_HOLD_GAP_TICKS) {
+            // A new hold: restart the activation delay and forget earlier repeat-delay hits.
+            charge.startTick = now;
+            charge.lastHit.clear();
+        }
+        charge.lastTick = now;
 
-        player.setItemCoolDown(5, this.getIdentifier());
+        if (!player.isItemCoolDownEnd(CHARGE_COOLDOWN_KEY)) return;
+        player.setItemCoolDown(5, CHARGE_COOLDOWN_KEY);
+
+        if (!SpearRules.activated(charge.startTick, now, this.getTier())) return;
+
         Entity riding = player.getRiding();
         float playerSpeed = riding != null
                 ? (float) riding.getMotion().length()
                 : player.getMovementSpeed();
-
-        if (playerSpeed < MINIMUM_SPEED) {
-            return;
-        }
 
         Level level = player.getLevel();
         Vector3 dir = player.getDirectionVector().normalize().multiply(1.5);
@@ -185,8 +251,6 @@ public abstract class ItemSpear extends ItemTool {
         AxisAlignedBB hitBox = player.getBoundingBox()
                 .grow(1.5, 1.0, 1.5)
                 .offset(dir.x, dir.y, dir.z);
-
-        float damage = getAttackDamage() * 1.5f;
 
         EntityLiving closest = null;
         double closestDistance = Double.MAX_VALUE;
@@ -196,6 +260,7 @@ public abstract class ItemSpear extends ItemTool {
             if (!(entity instanceof EntityLiving living) || !living.isAlive()) {
                 continue;
             }
+            if (!SpearRules.repeatAllowed(charge.lastHit.get(living.getId()), now)) continue;
 
             double dist = living.distanceSquared(player);
 
@@ -205,23 +270,46 @@ public abstract class ItemSpear extends ItemTool {
             }
         }
 
-        if (closest != null) {
-            float finalDamage = (float) (damage + (playerSpeed * 3.0));
+        if (closest == null) return;
 
-            EntityDamageByEntityEvent event = new EntityDamageByEntityEvent(
-                    player,
-                    closest,
-                    EntityDamageEvent.DamageCause.ENTITY_ATTACK,
-                    finalDamage
-            );
+        double closing = closingSpeedBps(player, closest, playerSpeed);
+        if (!SpearRules.dealsDamage(closing)) return;
 
-            closest.attack(event);
-            SoundEvent hitSound = getHitSound();
-            if (hitSound != null) {
-                level.addLevelSoundEvent(player.getPosition(), hitSound);
+        float finalDamage = (float) (getChargeDamageMultiplier() * closing);
+        float knockBack = SpearRules.dealsKnockback(closing) ? 0.4f : 0.0f;
+
+        EntityDamageByEntityEvent event = new EntityDamageByEntityEvent(
+                player,
+                closest,
+                EntityDamageEvent.DamageCause.ENTITY_ATTACK,
+                finalDamage,
+                knockBack
+        );
+
+        closest.attack(event);
+        charge.lastHit.put(closest.getId(), now);
+
+        if (SpearRules.dismounts(this.getTier(), closing)) {
+            Entity mount = closest.getRiding();
+            if (mount != null) {
+                mount.dismountEntity(closest);
             }
         }
+
+        SoundEvent hitSound = getHitSound();
+        if (hitSound != null) {
+            level.addLevelSoundEvent(player.getPosition(), hitSound);
+        }
     }
+
+    /** Per-player charge state. Only the server tick thread touches it. */
+    private static final class ChargeState {
+        int lastTick = Integer.MIN_VALUE / 2;
+        int startTick;
+        final Map<Long, Integer> lastHit = new HashMap<>();
+    }
+
+    private static final Map<Player, ChargeState> CHARGES = new WeakHashMap<>();
 
     private @Nullable SoundEvent getHitSound() {
         return switch (this.getTier()) {
