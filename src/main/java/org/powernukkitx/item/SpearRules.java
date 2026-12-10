@@ -97,6 +97,14 @@ public final class SpearRules {
         return nowTick - chargeStartTick >= chargeActivationDelayTicks(tier);
     }
 
+    /**
+     * True if a jab reaches a target: inside the reach band and inside the forward cone.
+     * A jab can hit several targets; each one that passes this check is hit.
+     */
+    public static boolean inJabArea(double distance, double dot, double minReach, double maxReach, double minDot) {
+        return distance >= minReach && distance <= maxReach && dot >= minDot;
+    }
+
     /** True if the entity was not hit by this charge within the repeat delay. A null last hit means never hit. */
     public static boolean repeatAllowed(Integer lastHitTick, int nowTick) {
         return lastHitTick == null || nowTick - lastHitTick >= CHARGE_REPEAT_DELAY_TICKS;

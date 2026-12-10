@@ -13,7 +13,9 @@ import org.powernukkitx.level.Location;
 import org.powernukkitx.level.Sound;
 import org.powernukkitx.math.AxisAlignedBB;
 import org.powernukkitx.math.Vector3;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
@@ -104,9 +106,9 @@ public abstract class ItemSpear extends ItemTool {
 
         double maxDistance = lunge ? LUNGE_REACH : JAB_REACH;
         double minDot = lunge && riding != null ? 0.75 : JAB_MIN_DOT;
-        double bestScore = -1;
-
-        Entity target = null;
+        // Bedrock: a jab can hit multiple entities (wiki: "Spears can damage multiple entities with a single attack").
+        // Every living entity inside the reach band and the forward cone is hit once.
+        List<Entity> targets = new ArrayList<>();
 
         AxisAlignedBB searchBox = player.getBoundingBox().grow(maxDistance, maxDistance, maxDistance);
 
@@ -117,30 +119,25 @@ public abstract class ItemSpear extends ItemTool {
             Vector3 targetPos = entity.getPosition().add(0, living.getEyeHeight() * 0.5, 0);
 
             double distance = eyePos.distance(targetPos);
-            if (distance > maxDistance) continue;
-            if (!lunge && distance < JAB_MIN_REACH) continue;
-
             Vector3 toEntity = targetPos.subtract(eyePos).normalize();
             double dot = direction.dot(toEntity);
 
-            if (dot < minDot) continue;
+            if (!SpearRules.inJabArea(distance, dot, lunge ? 0.0 : JAB_MIN_REACH, maxDistance, minDot)) continue;
 
-            double score = dot - (distance / maxDistance) * 0.1;
-            if (score <= bestScore) continue;
-
-            bestScore = score;
-            target = entity;
+            targets.add(entity);
         }
 
-        if (target != null) {
-            EntityDamageByEntityEvent damageEvent = new EntityDamageByEntityEvent(
-                    player,
-                    target,
-                    EntityDamageEvent.DamageCause.ENTITY_ATTACK,
-                    getJabDamage()
-            );
+        if (!targets.isEmpty()) {
+            for (Entity target : targets) {
+                EntityDamageByEntityEvent damageEvent = new EntityDamageByEntityEvent(
+                        player,
+                        target,
+                        EntityDamageEvent.DamageCause.ENTITY_ATTACK,
+                        getJabDamage()
+                );
 
-            target.attack(damageEvent);
+                target.attack(damageEvent);
+            }
             SoundEvent hitSound = getHitSound();
             if (hitSound != null) {
                 level.addLevelSoundEvent(player.getPosition(), hitSound);

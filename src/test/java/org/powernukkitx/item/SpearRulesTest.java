@@ -65,6 +65,17 @@ class SpearRulesTest {
     }
 
     @Test
+    void jabAreaUsesReachBandAndCone() {
+        // Inside the band and the cone: hit.
+        assertTrue(SpearRules.inJabArea(3.0, 0.95, 2.0, 4.0, 0.866));
+        // Too close or too far: not hit.
+        assertFalse(SpearRules.inJabArea(1.9, 0.95, 2.0, 4.0, 0.866));
+        assertFalse(SpearRules.inJabArea(4.1, 0.95, 2.0, 4.0, 0.866));
+        // Outside the cone: not hit.
+        assertFalse(SpearRules.inJabArea(3.0, 0.5, 2.0, 4.0, 0.866));
+    }
+
+    @Test
     void repeatDelayIsTenTicksPerEntity() {
         assertTrue(SpearRules.repeatAllowed(null, 100));
         assertFalse(SpearRules.repeatAllowed(100, 109));
