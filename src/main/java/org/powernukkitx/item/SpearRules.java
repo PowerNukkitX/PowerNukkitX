@@ -7,9 +7,16 @@ package org.powernukkitx.item;
  */
 public final class SpearRules {
 
-    /** Jab reach in blocks. Targets closer than the minimum are not hit. */
+    /**
+     * Reach band in blocks, from the authoritative Mojang bedrock-samples wooden_spear item:
+     * piercing_weapon (jab) and kinetic_weapon (charge) both use reach min 2.0, max 4.5.
+     * Creative reach max is 7.5. hitbox_margin is 0.25.
+     */
     public static final double JAB_MIN_REACH = 2.0;
-    public static final double JAB_MAX_REACH = 4.0;
+    public static final double JAB_MAX_REACH = 4.5;
+    public static final double CREATIVE_REACH = 7.5;
+    /** Extra width added to every target's collision box when a jab ray is tested. */
+    public static final double HITBOX_MARGIN = 0.25;
 
     /** Closing speed (blocks per second) needed for a charge attack to deal damage. */
     public static final double CHARGE_DAMAGE_MIN_BPS = 4.6;
@@ -98,11 +105,39 @@ public final class SpearRules {
     }
 
     /**
-     * True if a jab reaches a target: inside the reach band and inside the forward cone.
-     * A jab can hit several targets; each one that passes this check is hit.
+     * Piercing jab test. The wiki and the item component say the jab "damages all entities in a straight line
+     * from the player's view direction". A target is hit when the view ray, between tMin and tMax blocks from the
+     * eye, passes through its collision box grown by HITBOX_MARGIN. Direction must be normalized.
      */
-    public static boolean inJabArea(double distance, double dot, double minReach, double maxReach, double minDot) {
-        return distance >= minReach && distance <= maxReach && dot >= minDot;
+    public static boolean rayHitsBox(double ox, double oy, double oz,
+                                     double dx, double dy, double dz,
+                                     double minX, double minY, double minZ,
+                                     double maxX, double maxY, double maxZ,
+                                     double tMin, double tMax) {
+        double[] o = {ox, oy, oz};
+        double[] d = {dx, dy, dz};
+        double[] lo = {minX, minY, minZ};
+        double[] hi = {maxX, maxY, maxZ};
+        double t0 = tMin;
+        double t1 = tMax;
+        for (int i = 0; i < 3; i++) {
+            if (Math.abs(d[i]) < 1e-12) {
+                if (o[i] < lo[i] || o[i] > hi[i]) return false;
+            } else {
+                double inv = 1.0 / d[i];
+                double a = (lo[i] - o[i]) * inv;
+                double b = (hi[i] - o[i]) * inv;
+                if (a > b) {
+                    double tmp = a;
+                    a = b;
+                    b = tmp;
+                }
+                t0 = Math.max(t0, a);
+                t1 = Math.min(t1, b);
+                if (t0 > t1) return false;
+            }
+        }
+        return true;
     }
 
     /** True if the entity was not hit by this charge within the repeat delay. A null last hit means never hit. */

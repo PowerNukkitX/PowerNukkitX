@@ -36,14 +36,12 @@ public abstract class ItemSpear extends ItemTool {
     public int MINIMUM_LUNGE_FOOD = 6;
     public int BASE_LUNGE_EXHAUST = 4;
 
-    /** Search radius (blocks) for a sprint lunge target. */
-    public static final double LUNGE_REACH = 5.0;
+    /** Sprint lunge reach (blocks). Bedrock kinetic_weapon uses the same band as the jab. */
+    public static final double LUNGE_REACH = SpearRules.JAB_MAX_REACH;
     /** Longest reach (blocks) for a standing jab target. Bedrock wiki: spear jab maximum 4. */
     public static final double JAB_REACH = SpearRules.JAB_MAX_REACH;
     /** Shortest reach (blocks) for a jab. Closer targets are not hit. Bedrock wiki: spear minimum 2. */
     public static final double JAB_MIN_REACH = SpearRules.JAB_MIN_REACH;
-    /** Minimum dot product between the look direction and the target direction for a jab (about 30 degrees). */
-    public static final double JAB_MIN_DOT = 0.866;
 
     /** Shared use-cooldown key: Bedrock jab cooldown applies to every spear tier in the inventory. */
     public static final String JAB_COOLDOWN_KEY = "powernukkitx:spear_jab";
@@ -104,25 +102,26 @@ public abstract class ItemSpear extends ItemTool {
         Vector3 eyePos = loc.add(0, player.getEyeHeight(), 0);
         Vector3 direction = player.getDirectionVector().normalize();
 
-        double maxDistance = lunge ? LUNGE_REACH : JAB_REACH;
-        double minDot = lunge && riding != null ? 0.75 : JAB_MIN_DOT;
-        // Bedrock: a jab can hit multiple entities (wiki: "Spears can damage multiple entities with a single attack").
-        // Every living entity inside the reach band and the forward cone is hit once.
+        // Bedrock piercing_weapon (jab) and kinetic_weapon (charge) use the same reach band and hitbox margin.
+        // Every living entity the view ray crosses inside the band is hit, so one stab can hit several targets.
+        double maxDistance = player.isCreative() ? SpearRules.CREATIVE_REACH : SpearRules.JAB_MAX_REACH;
         List<Entity> targets = new ArrayList<>();
 
         AxisAlignedBB searchBox = player.getBoundingBox().grow(maxDistance, maxDistance, maxDistance);
+        double m = SpearRules.HITBOX_MARGIN;
 
         for (Entity entity : level.getNearbyEntities(searchBox, player)) {
             if (entity == riding) continue;
             if (!(entity instanceof EntityLiving living) || !living.isAlive()) continue;
 
-            Vector3 targetPos = entity.getPosition().add(0, living.getEyeHeight() * 0.5, 0);
-
-            double distance = eyePos.distance(targetPos);
-            Vector3 toEntity = targetPos.subtract(eyePos).normalize();
-            double dot = direction.dot(toEntity);
-
-            if (!SpearRules.inJabArea(distance, dot, lunge ? 0.0 : JAB_MIN_REACH, maxDistance, minDot)) continue;
+            AxisAlignedBB box = living.getBoundingBox();
+            boolean hit = SpearRules.rayHitsBox(
+                    eyePos.x, eyePos.y, eyePos.z,
+                    direction.x, direction.y, direction.z,
+                    box.getMinX() - m, box.getMinY() - m, box.getMinZ() - m,
+                    box.getMaxX() + m, box.getMaxY() + m, box.getMaxZ() + m,
+                    SpearRules.JAB_MIN_REACH, maxDistance);
+            if (!hit) continue;
 
             targets.add(entity);
         }

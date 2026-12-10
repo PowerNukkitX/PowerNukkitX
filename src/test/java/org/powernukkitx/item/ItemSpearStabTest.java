@@ -35,10 +35,10 @@ class ItemSpearStabTest {
     }
 
     @Test
-    void jabReachIsShorterThanLungeReach() {
-        assertEquals(4.0, ItemSpear.JAB_REACH, 0.0);
+    void jabAndLungeUseTheBedrockReachBand() {
+        // Bedrock piercing_weapon and kinetic_weapon share reach 2.0 to 4.5.
+        assertEquals(4.5, ItemSpear.JAB_REACH, 0.0);
         assertEquals(2.0, ItemSpear.JAB_MIN_REACH, 0.0);
-        assertEquals(5.0, ItemSpear.LUNGE_REACH, 0.0);
-        assertTrue(ItemSpear.JAB_REACH < ItemSpear.LUNGE_REACH);
+        assertEquals(4.5, ItemSpear.LUNGE_REACH, 0.0);
     }
 }

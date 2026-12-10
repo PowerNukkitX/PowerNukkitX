@@ -9,9 +9,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SpearRulesTest {
 
     @Test
-    void jabReachIsTwoToFourBlocks() {
+    void jabReachMatchesBedrockItemComponents() {
+        // mojang/bedrock-samples wooden_spear: piercing_weapon reach 2.0 to 4.5, creative 7.5, hitbox_margin 0.25
         assertEquals(2.0, SpearRules.JAB_MIN_REACH, 0.0);
-        assertEquals(4.0, SpearRules.JAB_MAX_REACH, 0.0);
+        assertEquals(4.5, SpearRules.JAB_MAX_REACH, 0.0);
+        assertEquals(7.5, SpearRules.CREATIVE_REACH, 0.0);
+        assertEquals(0.25, SpearRules.HITBOX_MARGIN, 0.0);
     }
 
     @Test
@@ -65,14 +68,21 @@ class SpearRulesTest {
     }
 
     @Test
-    void jabAreaUsesReachBandAndCone() {
-        // Inside the band and the cone: hit.
-        assertTrue(SpearRules.inJabArea(3.0, 0.95, 2.0, 4.0, 0.866));
-        // Too close or too far: not hit.
-        assertFalse(SpearRules.inJabArea(1.9, 0.95, 2.0, 4.0, 0.866));
-        assertFalse(SpearRules.inJabArea(4.1, 0.95, 2.0, 4.0, 0.866));
-        // Outside the cone: not hit.
-        assertFalse(SpearRules.inJabArea(3.0, 0.5, 2.0, 4.0, 0.866));
+    void jabRayHitsTargetInsideBandOnly() {
+        // Ray along +z from the origin. Box at z 3..4, x -0.5..0.5, y 0..1.
+        assertTrue(SpearRules.rayHitsBox(0, 0.5, 0, 0, 0, 1, -0.5, 0, 3, 0.5, 1, 4, 2.0, 4.5));
+        // Box at z 5..6 is past the 4.5 band: not hit.
+        assertFalse(SpearRules.rayHitsBox(0, 0.5, 0, 0, 0, 1, -0.5, 0, 5, 0.5, 1, 6, 2.0, 4.5));
+        // Box at z 0.5..1 is inside the 2.0 minimum: not hit.
+        assertFalse(SpearRules.rayHitsBox(0, 0.5, 0, 0, 0, 1, -0.5, 0, 0.5, 0.5, 1, 1, 2.0, 4.5));
+    }
+
+    @Test
+    void jabRayUsesHitboxMarginWidth() {
+        // Box offset 0.6 to the side of the ray: a plain box misses, a box grown by the 0.25 margin also misses.
+        assertFalse(SpearRules.rayHitsBox(0, 0.5, 0, 0, 0, 1, 0.6, 0, 3, 1.6, 1, 4, 2.0, 4.5));
+        // Box offset 0.2 to the side: grown by 0.25 it reaches the ray.
+        assertTrue(SpearRules.rayHitsBox(0, 0.5, 0, 0, 0, 1, 0.2 - 0.25, 0, 3 - 0.25, 1.2 + 0.25, 1, 4 + 0.25, 2.0, 4.5));
     }
 
     @Test
