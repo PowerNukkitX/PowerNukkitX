@@ -104,9 +104,7 @@ public abstract class ItemSpear extends ItemTool {
 
         double maxDistance = lunge ? LUNGE_REACH : JAB_REACH;
         double minDot = lunge && riding != null ? 0.75 : JAB_MIN_DOT;
-        double bestScore = -1;
-
-        Entity target = null;
+        boolean hitAny = false;
 
         AxisAlignedBB searchBox = player.getBoundingBox().grow(maxDistance, maxDistance, maxDistance);
 
@@ -125,22 +123,19 @@ public abstract class ItemSpear extends ItemTool {
 
             if (dot < minDot) continue;
 
-            double score = dot - (distance / maxDistance) * 0.1;
-            if (score <= bestScore) continue;
-
-            bestScore = score;
-            target = entity;
-        }
-
-        if (target != null) {
+            // The stab is an area attack: every valid target in the cone is hit, not only the closest one.
             EntityDamageByEntityEvent damageEvent = new EntityDamageByEntityEvent(
                     player,
-                    target,
+                    entity,
                     EntityDamageEvent.DamageCause.ENTITY_ATTACK,
                     getJabDamage()
             );
 
-            target.attack(damageEvent);
+            entity.attack(damageEvent);
+            hitAny = true;
+        }
+
+        if (hitAny) {
             SoundEvent hitSound = getHitSound();
             if (hitSound != null) {
                 level.addLevelSoundEvent(player.getPosition(), hitSound);
