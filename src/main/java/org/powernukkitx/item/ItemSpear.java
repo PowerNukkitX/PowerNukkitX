@@ -39,6 +39,18 @@ public abstract class ItemSpear extends ItemTool {
         super(id, meta, count, name, definition);
     }
 
+    /**
+     * Survival melee reach for a spear's normal attack packet, in blocks. Kept equal to the jab maximum so the
+     * extended reach stays on spears only. Creative uses the default creative reach.
+     * TODO: point this at SpearRules.JAB_MAX_REACH once the spear reach branch lands on beta.
+     */
+    public static final double MELEE_REACH_SURVIVAL = 4.0;
+
+    @Override
+    public double getMeleeReach(boolean creative) {
+        return creative ? MeleeReach.CREATIVE : MELEE_REACH_SURVIVAL;
+    }
+
     public void onSpearStab(Player player, float movementSpeed) {
         if (!player.isItemCoolDownEnd(this.getIdentifier())) return;
 

@@ -373,6 +373,18 @@ public class ItemDataDriven extends Item implements CustomItem {
     }
 
     /**
+     * A piercing weapon reaches as far as its {@code minecraft:piercing_weapon} says; other items use the default.
+     */
+    @Override
+    public double getMeleeReach(boolean creative) {
+        PiercingWeapon weapon = serverComponents.piercingWeapon();
+        if (weapon == null) {
+            return super.getMeleeReach(creative);
+        }
+        return creative ? weapon.creativeMax() : weapon.max();
+    }
+
+    /**
      * @return the living entities whose box, grown by the hitbox margin, the player's view crosses within reach;
      * the first block in the way that blocks sight cuts the reach short
      */

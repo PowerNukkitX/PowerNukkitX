@@ -135,6 +135,7 @@ import org.powernukkitx.inventory.VirtualInventory;
 import org.powernukkitx.inventory.fake.FakeInventory;
 import org.powernukkitx.inventory.fake.FakeInventoryType;
 import org.powernukkitx.item.Item;
+import org.powernukkitx.item.MeleeReach;
 import org.powernukkitx.item.ItemArmor;
 import org.powernukkitx.item.ItemArrow;
 import org.powernukkitx.item.ItemID;
@@ -4130,7 +4131,24 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         if (this.distanceSquared(pos) > maxDistance * maxDistance) {
             return false;
         }
+        return this.facesPosition(pos, maxDiff);
+    }
 
+    /**
+     * Melee reach check for an attack. The reach is measured from the eye to the nearest point of the target's
+     * hitbox, plus {@link MeleeReach#LATENCY_TOLERANCE}, and the player must face the target.
+     *
+     * @param target the entity the client claims to hit
+     * @param reach  the reach of the held item in blocks, see {@link org.powernukkitx.item.Item#getMeleeReach(boolean)}
+     * @return whether the hit is allowed
+     */
+    public boolean canMeleeReach(Entity target, double reach) {
+        Vector3 eye = this.getPosition().add(0, this.getEyeHeight(), 0);
+        double distance = MeleeReach.distanceToBox(eye.x, eye.y, eye.z, target.getBoundingBox());
+        return MeleeReach.inReach(distance, reach) && this.facesPosition(target, 6.0);
+    }
+
+    private boolean facesPosition(Vector3 pos, double maxDiff) {
         Vector2 dV = this.getDirectionPlane();
         double dot = dV.dot(new Vector2(this.x, this.z));
         double dot1 = dV.dot(new Vector2(pos.x, pos.z));

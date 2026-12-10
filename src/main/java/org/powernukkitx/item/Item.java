@@ -2377,6 +2377,17 @@ public abstract class Item implements Cloneable, ItemID {
     }
 
     /**
+     * Melee reach of this item in blocks, measured from the attacker's eye to the target's hitbox. Bedrock uses
+     * the same 3 blocks (survival) and 5 blocks (creative) for every item unless the item says otherwise.
+     *
+     * @param creative whether the attacker is in creative mode
+     * @return the reach in blocks
+     */
+    public double getMeleeReach(boolean creative) {
+        return creative ? MeleeReach.CREATIVE : MeleeReach.SURVIVAL;
+    }
+
+    /**
      * Define if the item is a Sword
      */
     public boolean isSword() {
