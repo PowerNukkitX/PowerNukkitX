@@ -86,6 +86,7 @@ import org.powernukkitx.command.data.CommandOverload;
 import org.powernukkitx.command.data.NukkitCommandData;
 import org.powernukkitx.command.utils.RawText;
 import org.powernukkitx.dialog.window.FormWindowDialog;
+import org.powernukkitx.ddui.DataDrivenScreen;
 import org.powernukkitx.entity.Attribute;
 import org.powernukkitx.entity.Entity;
 import org.powernukkitx.entity.EntityHuman;
@@ -4347,6 +4348,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         if (this.closed || !this.connected.compareAndSet(true, false)) {
             return;
         }
+        DataDrivenScreen.removePlayer(this);
         //output logout information
         log.info(this.getServer().getLanguage().tr("nukkit.player.logOut",
             TextFormat.AQUA + this.getName() + TextFormat.WHITE,
