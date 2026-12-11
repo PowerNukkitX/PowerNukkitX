@@ -109,8 +109,10 @@ import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2LongMap;
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayFIFOQueue;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.longs.*;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
@@ -2734,26 +2736,23 @@ public class Level implements Metadatable, LiquidUpdateAccess {
     private void sendChangedBlocks(long chunkIndex, Player[] target, Int2ObjectOpenHashMap<Object> blocks) {
         if (target.length == 0 || blocks.isEmpty()) return;
 
-        Map<Integer, List<Integer>> changesBySubChunk = new HashMap<>();
-
-        for (int blockHash : blocks.keySet()) {
-            Vector3 position = getBlockXYZ(chunkIndex, blockHash, this);
-            int subChunkY = position.getFloorY() >> 4;
-            changesBySubChunk.computeIfAbsent(subChunkY, ignored -> new ArrayList<>()).add(blockHash);
-        }
+        Int2ObjectOpenHashMap<IntArrayList> changesBySubChunk = SubChunkChanges.groupBySubChunk(blocks.keySet(),
+                getDimensionData().getMinHeight(), getDimensionData().getMaxHeight());
 
         int chunkX = getHashX(chunkIndex);
         int chunkZ = getHashZ(chunkIndex);
 
-        for (Map.Entry<Integer, List<Integer>> subChunkEntry : changesBySubChunk.entrySet()) {
+        for (Int2ObjectMap.Entry<IntArrayList> subChunkEntry : Int2ObjectMaps.fastIterable(changesBySubChunk)) {
             final UpdateSubChunkBlocksPacket packet = new UpdateSubChunkBlocksPacket();
-            packet.setSubChunkBlockPosition(Vector3i.from(chunkX << 4, subChunkEntry.getKey() << 4, chunkZ << 4));
+            packet.setSubChunkBlockPosition(Vector3i.from(chunkX << 4, subChunkEntry.getIntKey() << 4, chunkZ << 4));
 
             Vector3 singlePosition = null;
             int singleLayer = 0;
             int validChanges = 0;
 
-            for (int blockHash : subChunkEntry.getValue()) {
+            IntArrayList subChunkHashes = subChunkEntry.getValue();
+            for (int i = 0, size = subChunkHashes.size(); i < size; i++) {
+                int blockHash = subChunkHashes.getInt(i);
                 int layer = (blockHash >>> 24) & 0x7f;
                 Vector3 position = getBlockXYZ(chunkIndex, blockHash, this);
                 int runtimeId = getBlockRuntimeId(position.getFloorX(), position.getFloorY(), position.getFloorZ(), layer);
