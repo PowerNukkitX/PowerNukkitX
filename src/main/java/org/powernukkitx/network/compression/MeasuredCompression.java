@@ -46,9 +46,13 @@ public final class MeasuredCompression implements BatchCompression {
     public ByteBuf encode(ChannelHandlerContext ctx, ByteBuf msg) throws Exception {
         final int uncompressed = msg.readableBytes();
         final ByteBuf encoded = this.compression.encode(ctx, msg);
-        UNCOMPRESSED_BYTES.add(uncompressed);
-        COMPRESSED_BYTES.add(encoded.readableBytes());
+        record(uncompressed, encoded.readableBytes());
         return encoded;
+    }
+
+    static void record(int uncompressed, int compressed) {
+        UNCOMPRESSED_BYTES.add(uncompressed);
+        COMPRESSED_BYTES.add(compressed);
     }
 
     @Override

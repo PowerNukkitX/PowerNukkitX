@@ -27,6 +27,10 @@ public class NetworkSettings extends OkaeriConfig {
     int zlibProvider = 3;
     @Comment("pnx.settings.network.snappy")
     boolean snappy = false;
+    @Comment("pnx.settings.network.zstd")
+    boolean zstd = true;
+    @Comment("pnx.settings.network.zstdlevel")
+    int zstdLevel = 3;
     @Comment("pnx.settings.network.compressionbuffersize")
     int compressionBufferSize = 1048576;
     @Comment("pnx.settings.network.maxdecompresssize")
