@@ -4822,7 +4822,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
                 }
                 breakTime -= 0.15;
                 //thisBreak-lastBreak < breakTime-1000ms = the player is hacker (fastBreak)
-                boolean fastBreak = Long.sum(player.lastBreak, (long) breakTime * 1000) > Long.sum(System.currentTimeMillis(), 1000);
+                boolean fastBreak = Long.sum(player.lastBreak, (long) (breakTime * 1000)) > Long.sum(System.currentTimeMillis(), 1000);
                 BlockBreakEvent ev = new BlockBreakEvent(player, target, face, item, eventDrops, player.isCreative(), fastBreak);
                 if (!player.isOp() && isInSpawnRadius(target)) {
                     ev.setCancelled();
