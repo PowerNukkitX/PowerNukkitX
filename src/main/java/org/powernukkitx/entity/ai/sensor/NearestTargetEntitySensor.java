@@ -78,7 +78,8 @@ public class NearestTargetEntitySensor<T extends Entity> implements ISensor {
             double nearestSquared = Double.MAX_VALUE;
             for (int chunkX = minChunkX; chunkX <= maxChunkX; ++chunkX) {
                 for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; ++chunkZ) {
-                    for (Entity p : level.getChunkEntities(chunkX, chunkZ, false).values()) {
+                    for (Entity p : level.getSensorEntities(chunkX, chunkZ)) {
+                        if (p.isClosed()) continue;
                         double distanceSquared = entity.distanceSquared(p);
                         if (distanceSquared <= maxRangeSquared && distanceSquared >= minRangeSquared
                                 && distanceSquared < nearestSquared && !p.equals(entity)) {
@@ -102,7 +103,8 @@ public class NearestTargetEntitySensor<T extends Entity> implements ISensor {
 
             for (int chunkX = minChunkX; chunkX <= maxChunkX; ++chunkX) {
                 for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; ++chunkZ) {
-                    for (Entity p : level.getChunkEntities(chunkX, chunkZ, false).values()) {
+                    for (Entity p : level.getSensorEntities(chunkX, chunkZ)) {
+                        if (p.isClosed()) continue;
                         double distanceSquared = entity.distanceSquared(p);
                         if (distanceSquared <= maxRangeSquared && distanceSquared >= minRangeSquared && !p.equals(entity)) {
                             for (int i = 0; i < len; ++i) {
