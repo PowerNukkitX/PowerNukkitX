@@ -4,6 +4,7 @@ import org.powernukkitx.Player;
 import org.powernukkitx.ddui.element.*;
 import org.powernukkitx.ddui.element.options.*;
 import org.powernukkitx.ddui.properties.StringProperty;
+import org.powernukkitx.ddui.properties.BooleanProperty;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -24,13 +25,21 @@ public class CustomForm extends DataDrivenScreen {
         return "custom_form_data";
     }
 
-    public CustomForm() { }
+    /**
+     * Creates a form with the standard modal style and title-bar close button.
+     */
+    public CustomForm() {
+        setProperty(new StringProperty("style_id", "modalForm", this));
+        setProperty(new BooleanProperty("top_close_button_visible", true, this));
+    }
 
     public CustomForm(String title) {
+        this();
         title(title);
     }
 
     public CustomForm(Observable<String> title) {
+        this();
         title(title);
     }
 

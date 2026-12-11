@@ -2,12 +2,10 @@ package org.powernukkitx.ddui;
 
 import org.powernukkitx.Player;
 import org.powernukkitx.ddui.properties.DataDrivenProperty;
-import org.cloudburstmc.protocol.bedrock.data.ddui.DataStorePropertyType;
-import org.cloudburstmc.protocol.bedrock.data.ddui.DataStoreUpdate;
-import org.cloudburstmc.protocol.bedrock.packet.ClientboundDataStorePacket;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.Objects;
 
 /**
  * A reactive value holder.  Subscribers are called whenever {@link #setValue}
@@ -32,6 +30,9 @@ public class Observable<T> {
     private final Set<Listener<T>> listeners = new LinkedHashSet<>();
     private T value;
     private static final ThreadLocal<Integer> SUPPRESS_OUTBOUND = ThreadLocal.withInitial(() -> 0);
+    private static final ThreadLocal<InboundUpdate> INBOUND_UPDATE = new ThreadLocal<>();
+
+    private record InboundUpdate(Player player, DataDrivenScreen screen, String path, Object value) {}
 
     public Observable(T value) {
         this.value = value;
@@ -63,27 +64,26 @@ public class Observable<T> {
             }
 
             for (Player viewer : screen.getAllViewers()) {
-                final DataStoreUpdate update = new DataStoreUpdate();
-
-                update.setDataStoreName(screen.getIdentifier().split(":")[0]);
-                update.setProperty(screen.getClientProperty(viewer));
-                update.setPath(element.getPath());
-                update.setType(
-                        switch (value) {
-                            case Boolean n -> DataStorePropertyType.BOOLEAN;
-                            case Number n -> DataStorePropertyType.DOUBLE;
-                            case String n -> DataStorePropertyType.STRING;
-                            default -> throw new IllegalStateException("Unexpected value: " + value);
-                        }
-                );
-                update.setData(value instanceof Number n ? n.doubleValue() : value);
-                update.setPropertyUpdateCount(1);
-                update.setPathUpdateCount(1);
-
-                ClientboundDataStorePacket cbDataStore = new ClientboundDataStorePacket();
-                cbDataStore.getUpdates().add(update);
-                viewer.sendPacket(cbDataStore);
+                InboundUpdate inbound = INBOUND_UPDATE.get();
+                if (inbound != null && inbound.player == viewer && inbound.screen == screen
+                        && inbound.path.equals(element.getPath()) && Objects.equals(inbound.value, value)) continue;
+                screen.sendPropertyUpdate(viewer, element, value);
             }
+        }
+    }
+
+    /**
+     * Avoids echoing the accepted value to its source while retaining updates to
+     * other viewers and changes made by listeners. Nested calls restore the prior context.
+     */
+    public static void withInboundUpdate(Player player, DataDrivenScreen screen, String path, Object value, Runnable runnable) {
+        InboundUpdate previous = INBOUND_UPDATE.get();
+        INBOUND_UPDATE.set(new InboundUpdate(player, screen, path, value));
+        try {
+            runnable.run();
+        } finally {
+            if (previous == null) INBOUND_UPDATE.remove();
+            else INBOUND_UPDATE.set(previous);
         }
     }
 

@@ -41,6 +41,8 @@ public class PacketHandlerRegistry {
         register(MapInfoRequestPacket.class, new MapInfoRequestHandler());
         register(MobEquipmentPacket.class, new MobEquipmentHandler());
         register(ModalFormResponsePacket.class, new ModalFormResponseHandler());
+        register(ServerboundDataStorePacket.class, new ServerboundDataStoreHandler());
+        register(ServerboundDataDrivenScreenClosedPacket.class, new ServerboundDataDrivenScreenClosedHandler());
         register(MoveActorAbsolutePacket.class, new MoveActorAbsoluteHandler());
         register(NpcRequestPacket.class, new NpcRequestHandler());
         register(PacketViolationWarningPacket.class, new PacketViolationWarningHandler());

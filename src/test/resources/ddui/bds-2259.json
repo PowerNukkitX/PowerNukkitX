@@ -1,0 +1,185 @@
+{
+  "source": "Mojang Bedrock Dedicated Server 1.26.70.3 (protocol 2259), local Gophertunnel capture",
+  "variables": [
+    {
+      "path": "title",
+      "type": 2,
+      "value": "DDUI reference",
+      "version": 1
+    },
+    {
+      "path": "style_id",
+      "type": 2,
+      "value": "modalForm",
+      "version": 1
+    },
+    {
+      "path": "top_close_button_visible",
+      "type": 1,
+      "value": true,
+      "version": 1
+    },
+    {
+      "path": "layout.length",
+      "type": 0,
+      "value": 5,
+      "version": 1
+    },
+    {
+      "path": "layout[0].label_visible",
+      "type": 1,
+      "value": true,
+      "version": 1
+    },
+    {
+      "path": "layout[0].text",
+      "type": 2,
+      "value": "Reference label",
+      "version": 1
+    },
+    {
+      "path": "layout[0].visible",
+      "type": 1,
+      "value": true,
+      "version": 1
+    },
+    {
+      "path": "layout[1].textfield_visible",
+      "type": 1,
+      "value": true,
+      "version": 1
+    },
+    {
+      "path": "layout[1].label",
+      "type": 2,
+      "value": "Name",
+      "version": 1
+    },
+    {
+      "path": "layout[1].text",
+      "type": 2,
+      "value": "initial",
+      "version": 1
+    },
+    {
+      "path": "layout[1].visible",
+      "type": 1,
+      "value": true,
+      "version": 1
+    },
+    {
+      "path": "layout[2].toggle_visible",
+      "type": 1,
+      "value": true,
+      "version": 1
+    },
+    {
+      "path": "layout[2].label",
+      "type": 2,
+      "value": "Enabled",
+      "version": 1
+    },
+    {
+      "path": "layout[2].toggled",
+      "type": 1,
+      "value": false,
+      "version": 1
+    },
+    {
+      "path": "layout[2].visible",
+      "type": 1,
+      "value": true,
+      "version": 1
+    },
+    {
+      "path": "layout[3].slider_visible",
+      "type": 1,
+      "value": true,
+      "version": 1
+    },
+    {
+      "path": "layout[3].label",
+      "type": 2,
+      "value": "Count",
+      "version": 1
+    },
+    {
+      "path": "layout[3].value",
+      "type": 0,
+      "value": 2,
+      "version": 1
+    },
+    {
+      "path": "layout[3].minValue",
+      "type": 0,
+      "value": 0,
+      "version": 1
+    },
+    {
+      "path": "layout[3].maxValue",
+      "type": 0,
+      "value": 10,
+      "version": 1
+    },
+    {
+      "path": "layout[3].step",
+      "type": 0,
+      "value": 1,
+      "version": 1
+    },
+    {
+      "path": "layout[3].visible",
+      "type": 1,
+      "value": true,
+      "version": 1
+    },
+    {
+      "path": "layout[4].button_visible",
+      "type": 1,
+      "value": true,
+      "version": 1
+    },
+    {
+      "path": "layout[4].label",
+      "type": 2,
+      "value": "Apply",
+      "version": 1
+    },
+    {
+      "path": "layout[4].onClick",
+      "type": 0,
+      "value": 0,
+      "version": 1
+    },
+    {
+      "path": "layout[4].visible",
+      "type": 1,
+      "value": true,
+      "version": 1
+    },
+    {
+      "path": "closeButton.button_visible",
+      "type": 1,
+      "value": true,
+      "version": 1
+    },
+    {
+      "path": "closeButton.label",
+      "type": 2,
+      "value": "Close",
+      "version": 1
+    },
+    {
+      "path": "closeButton.onClick",
+      "type": 0,
+      "value": 0,
+      "version": 1
+    },
+    {
+      "path": "closeButton.visible",
+      "type": 1,
+      "value": true,
+      "version": 1
+    }
+  ]
+}

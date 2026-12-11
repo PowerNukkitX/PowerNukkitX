@@ -6,7 +6,7 @@ import org.powernukkitx.ddui.properties.DataDrivenProperty;
 import org.powernukkitx.ddui.properties.ObjectProperty;
 import org.powernukkitx.network.NetworkConstants;
 import lombok.extern.slf4j.Slf4j;
-import org.cloudburstmc.protocol.bedrock.data.ddui.DataStoreChange;
+import org.cloudburstmc.protocol.bedrock.data.ddui.DataStoreUpdate;
 import org.cloudburstmc.protocol.bedrock.packet.ClientboundDataDrivenUICloseScreenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ClientboundDataDrivenUIShowScreenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ClientboundDataStorePacket;
@@ -33,9 +33,7 @@ public abstract class DataDrivenScreen extends ObjectProperty<Object> {
      * Whether screens can be sent with the current protocol.
      */
     public static boolean isSupported() {
-        // hmm, 1.26.70 squeezes store, property and path into one variable name and nobody documents how,
-        // sending the old fields only breaks the packet
-        return NetworkConstants.CODEC.getProtocolVersion() < 2259;
+        return NetworkConstants.CODEC.getProtocolVersion() <= 2259;
     }
 
     public abstract String getIdentifier();
@@ -55,6 +53,7 @@ public abstract class DataDrivenScreen extends ObjectProperty<Object> {
 
     private final Set<Player> viewers = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private final Map<Player, Integer> playerFormIds = new ConcurrentHashMap<>();
+    private final Map<Player, DataDrivenStore> playerStores = new ConcurrentHashMap<>();
 
     protected final LayoutElement layout;
 
@@ -74,58 +73,53 @@ public abstract class DataDrivenScreen extends ObjectProperty<Object> {
             return;
         }
 
-        // Close any existing screen for this player first
-        Map<Integer, DataDrivenScreen> existing = PLAYER_DDUI_SCREENS.remove(player);
-        if (existing != null) {
-            for (Map.Entry<Integer, DataDrivenScreen> entry : existing.entrySet()) {
-                DataDrivenScreen old = entry.getValue();
-                Integer oldFormId = old.playerFormIds.remove(player);
-                old.viewers.remove(player);
-                if (oldFormId != null) {
-                    final ClientboundDataDrivenUICloseScreenPacket closePacket = new ClientboundDataDrivenUICloseScreenPacket();
-                    closePacket.setFormId(oldFormId);
-                    player.sendPacket(closePacket);
-                }
-            }
-        }
-
         int formId = FORM_ID_COUNTER.updateAndGet(v -> v == Integer.MAX_VALUE ? 0 : v + 1);
-        String dataStore = getIdentifier().split(":")[0];
-        String clientProperty = getProperty() + "_" + formId;
+        DataDrivenStore store = new DataDrivenStore(this, formId, NetworkConstants.CODEC.getProtocolVersion() >= 2259);
+        ClientboundDataStorePacket data = store.initialize(this);
 
-        final DataStoreChange change = new DataStoreChange();
-        change.setDataStoreName(dataStore);
-        change.setProperty(clientProperty);
-        change.setUpdateCount(1);
-        change.setTheNewPropertyValue(this.toPropertyValue());
-
-        final ClientboundDataStorePacket data = new ClientboundDataStorePacket();
-        data.getUpdates().add(change);
+        Map<Integer, DataDrivenScreen> existing = PLAYER_DDUI_SCREENS.get(player);
+        if (existing != null) {
+            for (DataDrivenScreen old : new ArrayList<>(existing.values())) old.close(player);
+        }
 
         final ClientboundDataDrivenUIShowScreenPacket show = new ClientboundDataDrivenUIShowScreenPacket();
         show.setScreenId(getIdentifier());
         show.setFormId(formId);
         show.setDataInstanceId(formId);
 
-        player.sendPackets(data, show);
-
         viewers.add(player);
         playerFormIds.put(player, formId);
+        playerStores.put(player, store);
         PLAYER_DDUI_SCREENS.computeIfAbsent(player, k -> new ConcurrentHashMap<>()).put(formId, this);
+        try {
+            player.sendPackets(data, show);
+        } catch (RuntimeException | Error failure) {
+            removeViewer(player, false);
+            throw failure;
+        }
     }
 
     public void close(Player player) {
         Integer formId = playerFormIds.get(player);
-        removeViewer(player);
-
-        final ClientboundDataDrivenUICloseScreenPacket packet = new ClientboundDataDrivenUICloseScreenPacket();
-        packet.setFormId(formId != null ? formId : 0);
-        player.sendPacket(packet);
+        try {
+            if (formId != null) {
+                final ClientboundDataDrivenUICloseScreenPacket packet = new ClientboundDataDrivenUICloseScreenPacket();
+                packet.setFormId(formId);
+                player.sendPacket(packet);
+            }
+        } finally {
+            removeViewer(player);
+        }
     }
 
     public void removeViewer(Player player) {
+        removeViewer(player, true);
+    }
+
+    private void removeViewer(Player player, boolean notifyClient) {
         Integer formId = playerFormIds.remove(player);
         viewers.remove(player);
+        DataDrivenStore store = playerStores.remove(player);
         if (formId != null) {
             Map<Integer, DataDrivenScreen> screens = PLAYER_DDUI_SCREENS.get(player);
             if (screens != null) {
@@ -135,6 +129,39 @@ public abstract class DataDrivenScreen extends ObjectProperty<Object> {
                 }
             }
         }
+        if (store != null) {
+            ClientboundDataStorePacket removals = store.remove();
+            if (notifyClient && !removals.getUpdates().isEmpty()) player.sendPacket(removals);
+        }
+    }
+
+    /**
+     * Releases a disconnected player's screens without sending further packets.
+     */
+    public static void removePlayer(Player player) {
+        Map<Integer, DataDrivenScreen> screens = PLAYER_DDUI_SCREENS.remove(player);
+        if (screens != null) {
+            for (DataDrivenScreen screen : screens.values()) screen.removeViewer(player, false);
+        }
+    }
+
+    /**
+     * Sends a live property change using this viewer's DataStore version.
+     * Properties added after showing the screen are ignored.
+     */
+    public void sendPropertyUpdate(Player player, DataDrivenProperty<?, ?> property, Object value) {
+        DataDrivenStore store = playerStores.get(player);
+        if (store == null || property.getRootScreen() != this) return;
+        ClientboundDataStorePacket packet = store.update(property, value);
+        if (packet != null) player.sendPacket(packet);
+    }
+
+    /**
+     * Applies a typed, sequential update to a writable property in this player's screen.
+     */
+    public void handleClientUpdate(Player player, DataStoreUpdate update) {
+        DataDrivenStore store = playerStores.get(player);
+        if (store != null && update != null) store.receive(this, player, update);
     }
 
     public List<Player> getAllViewers() {
