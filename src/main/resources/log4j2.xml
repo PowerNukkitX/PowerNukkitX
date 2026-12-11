@@ -1,5 +1,29 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Log file location, rotation and retention can be tuned without editing this file.
+    Each value is read from a JVM system property first, then from an environment variable,
+    then falls back to the default shown below:
+
+      -Dpnx.logs.dir              PNX_LOGS_DIR               logs     directory for server.log and its archives
+      -Dpnx.logs.maxFileSize      PNX_LOGS_MAX_FILE_SIZE     100 MB   roll server.log over once it reaches this size
+      -Dpnx.logs.maxFilesPerDay   PNX_LOGS_MAX_FILES_PER_DAY 20       archives kept per day before the oldest of that day is overwritten
+      -Dpnx.logs.retentionDays    PNX_LOGS_RETENTION_DAYS    90       archives older than this many days are deleted
+      -Dpnx.logs.maxTotalSize     PNX_LOGS_MAX_TOTAL_SIZE    5 GB     oldest archives are deleted once all archives together exceed this size
+
+    -Dpnx.logs.format=json writes server.log as one JSON object per line (time, level, thread, logger,
+    message, exception) for log collectors such as Loki or Elasticsearch. The console stays human-readable.
+    This one is a system property only, there is no environment variable for it.
+
+    Old archives are only deleted when a rollover happens (at startup, at midnight, or when server.log is full).
+-->
 <Configuration status="WARN">
+    <Properties>
+        <Property name="logDir">${sys:pnx.logs.dir:-${env:PNX_LOGS_DIR:-logs}}</Property>
+        <Property name="maxFileSize">${sys:pnx.logs.maxFileSize:-${env:PNX_LOGS_MAX_FILE_SIZE:-100 MB}}</Property>
+        <Property name="maxFilesPerDay">${sys:pnx.logs.maxFilesPerDay:-${env:PNX_LOGS_MAX_FILES_PER_DAY:-20}}</Property>
+        <Property name="retentionDays">${sys:pnx.logs.retentionDays:-${env:PNX_LOGS_RETENTION_DAYS:-90}}</Property>
+        <Property name="maxTotalSize">${sys:pnx.logs.maxTotalSize:-${env:PNX_LOGS_MAX_TOTAL_SIZE:-5 GB}}</Property>
+    </Properties>
     <Appenders>
         <TerminalConsole name="Console">
             <PatternLayout
@@ -8,12 +32,30 @@
                 <RegexFilter regex=".*Reading file /sys/class/net/.*" onMatch="DENY" onMismatch="ACCEPT"/>
             </Filters>
         </TerminalConsole>
-        <RollingRandomAccessFile name="File" fileName="logs/server.log" filePattern="logs/%d{yyyy-MM-dd}-%i.log.gz">
-            <PatternLayout pattern="%d{yyy-MM-dd HH:mm:ss} [%t] %level - %msg%n"/>
+        <RollingRandomAccessFile name="File" fileName="${logDir}/server.log" filePattern="${logDir}/%d{yyyy-MM-dd}-%i.log.gz">
+            <Select>
+                <SystemPropertyArbiter propertyName="pnx.logs.format" propertyValue="json">
+                    <PatternLayout pattern="{&quot;time&quot;:&quot;%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX}&quot;,&quot;level&quot;:&quot;%level&quot;,&quot;thread&quot;:&quot;%enc{%t}{JSON}&quot;,&quot;logger&quot;:&quot;%enc{%logger}{JSON}&quot;,&quot;message&quot;:&quot;%enc{%msg}{JSON}&quot;,&quot;exception&quot;:&quot;%enc{%throwable}{JSON}&quot;}%n"/>
+                </SystemPropertyArbiter>
+                <DefaultArbiter>
+                    <PatternLayout pattern="%d{yyy-MM-dd HH:mm:ss} [%t] %level - %msg%n"/>
+                </DefaultArbiter>
+            </Select>
             <Policies>
                 <TimeBasedTriggeringPolicy/>
                 <OnStartupTriggeringPolicy/>
+                <SizeBasedTriggeringPolicy size="${maxFileSize}"/>
             </Policies>
+            <DefaultRolloverStrategy max="${maxFilesPerDay}">
+                <Delete basePath="${logDir}" maxDepth="1">
+                    <IfFileName glob="*.log.gz">
+                        <IfAny>
+                            <IfLastModified age="${retentionDays}d"/>
+                            <IfAccumulatedFileSize exceeds="${maxTotalSize}"/>
+                        </IfAny>
+                    </IfFileName>
+                </Delete>
+            </DefaultRolloverStrategy>
             <Filters>
                 <RegexFilter regex=".*Reading file /sys/class/net/.*" onMatch="DENY" onMismatch="ACCEPT"/>
             </Filters>
