@@ -1060,7 +1060,7 @@ public class Server {
     }
 
     private void checkTickUpdates(int currentTick) {
-        boolean tickPlayers = getSettings().levelSettings().alwaysTickPlayers();
+        boolean tickPlayers = !this.levelThreadMode && getSettings().levelSettings().alwaysTickPlayers();
         for (Player player : new ArrayList<>(this.players.values())) {
             if (tickPlayers) player.onUpdate(currentTick);
             if (!player.spawned) player.checkNetwork();
