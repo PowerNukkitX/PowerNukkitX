@@ -158,6 +158,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -5730,28 +5731,46 @@ public class Level implements Metadatable, LiquidUpdateAccess {
     }
 
     public Entity[] getNearbyEntities(AxisAlignedBB bb, Entity entity, boolean loadChunks) {
-        int index = 0;
+        EntityBuffer buffer = new EntityBuffer();
+        forEachNearbyEntity(bb, entity, loadChunks, ent -> {
+            buffer.overflow = addEntityToBuffer(buffer.index, buffer.overflow, ent);
+            buffer.index++;
+        });
+        return getEntitiesFromBuffer(buffer.index, buffer.overflow);
+    }
 
+    /**
+     * Visits every entity whose bounding box intersects {@code bb}, the same entities
+     * {@link #getNearbyEntities(AxisAlignedBB, Entity, boolean)} returns, without building a result array.
+     * Use it on hot paths such as AI sensors that only need to pick one entity or count them.
+     * <p>
+     * Must be called from the thread that ticks this level. Entities added or removed by {@code action}
+     * during the walk may or may not be visited. The visit order is unspecified.
+     *
+     * @param bb         the box to search; entities only touching it on a face are not visited
+     * @param exclude    an entity to skip, usually the one asking, or {@code null} to skip none
+     * @param loadChunks whether chunks under {@code bb} that are not loaded should be loaded; when
+     *                   {@code false} they are skipped
+     * @param action     called once for each matching entity; never receives {@code null}
+     */
+    public void forEachNearbyEntity(@NotNull AxisAlignedBB bb, @Nullable Entity exclude, boolean loadChunks,
+                                    @NotNull Consumer<? super Entity> action) {
         int minX = NukkitMath.floorDouble((bb.getMinX() - 2) * 0.0625);
         int maxX = NukkitMath.ceilDouble((bb.getMaxX() + 2) * 0.0625);
         int minZ = NukkitMath.floorDouble((bb.getMinZ() - 2) * 0.0625);
         int maxZ = NukkitMath.ceilDouble((bb.getMaxZ() + 2) * 0.0625);
 
-        ArrayList<Entity> overflow = null;
-
-        EntityBuffer buffer = new EntityBuffer();
+        // One visitor for the whole query, not one per column
+        Consumer<Entity> visitor = ent -> {
+            if (ent != null && ent != exclude && ent.boundingBox.intersectsWith(bb)) {
+                action.accept(ent);
+            }
+        };
         for (int x = minX; x <= maxX; ++x) {
             for (int z = minZ; z <= maxZ; ++z) {
-                forEachEntityInColumn(x, z, bb, loadChunks, ent -> {
-                    if (ent != null && ent != entity && ent.boundingBox.intersectsWith(bb)) {
-                        buffer.overflow = addEntityToBuffer(buffer.index, buffer.overflow, ent);
-                        buffer.index++;
-                    }
-                });
+                forEachEntityInColumn(x, z, bb, loadChunks, visitor);
             }
         }
-
-        return getEntitiesFromBuffer(buffer.index, buffer.overflow);
     }
 
     public List<Entity> fastNearbyEntities(AxisAlignedBB bb) {
