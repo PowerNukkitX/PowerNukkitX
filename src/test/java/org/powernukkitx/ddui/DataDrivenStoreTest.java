@@ -99,7 +99,7 @@ class DataDrivenStoreTest {
             DataStoreChange change = assertInstanceOf(DataStoreChange.class, info);
             assertTrue(change.getVariableName().startsWith("minecraft." + form.getClientProperty(player) + "."));
             assertEquals(1, change.getUpdateCount());
-            assertNotNull(change.getTheNewPropertyValue());
+            assertNotNull(change.getType());
         }
     }
 
@@ -119,13 +119,13 @@ class DataDrivenStoreTest {
                 String path = variable.get("path").getAsString();
                 DataStoreChange change = changes.get(path);
                 assertNotNull(change, path);
-                assertEquals(switch (variable.get("type").getAsInt()) { case 0 -> DynamicValueType.NUMBER; case 1 -> DynamicValueType.BOOLEAN; default -> DynamicValueType.STRING; }, change.getTheNewPropertyValue().getType(), path);
-                Object value = switch (change.getTheNewPropertyValue().getType()) {
-                    case NUMBER -> variable.get("value").getAsDouble();
+                assertEquals(variable.get("type").getAsInt(), change.getType().ordinal(), path);
+                Object value = switch (change.getType()) {
+                    case DOUBLE -> variable.get("value").getAsDouble();
                     case BOOLEAN -> variable.get("value").getAsBoolean();
                     case STRING -> variable.get("value").getAsString(); default -> throw new AssertionError(path);
                 };
-                assertEquals(value, change.getTheNewPropertyValue().getValue(), path);
+                assertEquals(value, change.getNewValue(), path);
                 assertEquals(1, change.getUpdateCount());
             }
         }
@@ -144,7 +144,7 @@ class DataDrivenStoreTest {
         assertEquals(3, lastChange(player).getUpdateCount());
         toggle.setValue(true);
         assertEquals(2, lastChange(player).getUpdateCount());
-        assertEquals(true, lastChange(player).getTheNewPropertyValue().getValue());
+        assertEquals(true, lastChange(player).getNewValue());
     }
 
     @Test
@@ -159,7 +159,7 @@ class DataDrivenStoreTest {
         form.handleClientUpdate(first, update(form, first, "layout[0].text", "after", 2));
         assertEquals("after", text.getValue());
         assertTrue(sent(first).isEmpty());
-        assertEquals("after", lastChange(second).getTheNewPropertyValue().getValue());
+        assertEquals("after", lastChange(second).getNewValue());
         assertEquals(2, lastChange(second).getUpdateCount());
         text.setValue("server");
         assertEquals(3, lastChange(first).getUpdateCount());
@@ -350,7 +350,7 @@ class DataDrivenStoreTest {
         form.handleClientUpdate(player, update(form, player, "layout[0].text", "after", 2));
         assertEquals(1, sent(player).size());
         assertTrue(lastChange(player).getVariableName().endsWith(".layout[1].text"));
-        assertEquals("after", lastChange(player).getTheNewPropertyValue().getValue());
+        assertEquals("after", lastChange(player).getNewValue());
     }
 
     @Test
@@ -389,6 +389,21 @@ class DataDrivenStoreTest {
         assertThrows(IllegalArgumentException.class, () -> oversized.show(player));
         assertSame(active, DataDrivenScreen.getActiveScreen(player));
         assertTrue(oversized.getAllViewers().isEmpty());
+    }
+
+    @Test
+    void variableNamesWithinTheNativeCodecLimitRoundTrip() {
+        CustomForm form = new CustomForm("Long variable") {
+            @Override
+            public String getProperty() { return "x".repeat(1500); }
+        };
+        var packet = new DataDrivenStore(form, 7, true).initialize(form);
+        var decoded = roundTrip(NetworkConstants.CODEC, packet);
+        assertEquals(packet.getUpdates().size(), decoded.getUpdates().size());
+        for (var entry : decoded.getUpdates()) {
+            String name = ((DataStoreChange) entry).getVariableName();
+            assertTrue(name.length() > 1000 && name.length() <= 2000);
+        }
     }
 
     @Test

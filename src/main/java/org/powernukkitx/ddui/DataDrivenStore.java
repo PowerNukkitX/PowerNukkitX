@@ -44,8 +44,8 @@ final class DataDrivenStore {
                 collect(nested, packet);
             } else {
                 String path = child.getPath();
-                if (prefix.length() + path.length() > 1000) {
-                    throw new IllegalArgumentException("DDUI variable name exceeds the codec's 1000 character limit");
+                if (prefix.length() + path.length() > 2000) {
+                    throw new IllegalArgumentException("DDUI variable name exceeds the codec's 2000 character limit");
                 }
                 versions.put(path, variables ? 1 : 0);
                 if (variables) packet.getUpdates().add(change(path, child.getValue(), 1));
@@ -66,12 +66,8 @@ final class DataDrivenStore {
         DataStoreChange change = new DataStoreChange();
         change.setVariableName(prefix + path);
         change.setUpdateCount(version);
-        DynamicValueType valueType = switch (type(value)) {
-            case DOUBLE -> DynamicValueType.NUMBER;
-            case BOOLEAN -> DynamicValueType.BOOLEAN;
-            case STRING -> DynamicValueType.STRING;
-        };
-        change.setTheNewPropertyValue(new DynamicValue(valueType, value instanceof Number number ? number.doubleValue() : value));
+        change.setType(type(value));
+        change.setNewValue(value instanceof Number number ? number.doubleValue() : value);
         return change;
     }
 
