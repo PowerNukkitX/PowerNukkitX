@@ -92,6 +92,7 @@ import org.powernukkitx.command.utils.RawText;
 import org.powernukkitx.dialog.window.FormWindowDialog;
 import org.powernukkitx.entity.Attribute;
 import org.powernukkitx.entity.Entity;
+import org.powernukkitx.entity.FireRules;
 import org.powernukkitx.entity.EntityHuman;
 import org.powernukkitx.entity.EntityInteractable;
 import org.powernukkitx.entity.EntityLiving;
@@ -3898,12 +3899,10 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             this.recipeBook.updateWaterState();
 
             if (this.isOnFire() && this.lastUpdate % 10 == 0) {
-                if (this.isCreative() && !this.isInsideOfFire()) {
+                // A player still touching fire is re-ignited every tick, so putting them out here would blink the flame.
+                boolean rainExposed = this.getLevel().isRaining() && this.getLevel().canBlockSeeSky(this);
+                if (FireRules.extinguishOnPeriodicCheck(this.isInsideOfFire(), this.isCreative(), rainExposed)) {
                     this.extinguish();
-                } else if (this.getLevel().isRaining()) {
-                    if (this.getLevel().canBlockSeeSky(this)) {
-                        this.extinguish();
-                    }
                 }
             }
 

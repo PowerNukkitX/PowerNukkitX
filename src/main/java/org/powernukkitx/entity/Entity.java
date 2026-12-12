@@ -2153,7 +2153,12 @@ public abstract class Entity extends Location implements Metadatable, EntityID {
             }
         }
 
-        if (this.fireTicks > 0 && this.hasEffect(EffectType.FIRE_RESISTANCE)) fireTicks = 0;
+        // Use extinguish() so the ON_FIRE flag is cleared with the timer; a raw reset left the flag stuck on.
+        if (this.fireTicks > 0 && this.hasEffect(EffectType.FIRE_RESISTANCE)) extinguish();
+        // Vanilla parity: water puts out a burning entity.
+        if (this.fireTicks > 0 && FireRules.shouldExtinguishInWater(this.isTouchingWater())) {
+            this.extinguish();
+        }
         if (this.fireTicks > 0) {
             if (this.fireProof) {
                 this.fireTicks -= 4 * tickDiff;
@@ -5164,7 +5169,12 @@ public abstract class Entity extends Location implements Metadatable, EntityID {
     public void setOnFire(int seconds) {
         int ticks = seconds * 20;
         if (ticks > this.fireTicks) {
+            boolean wasBurning = this.fireTicks > 0;
             this.fireTicks = ticks;
+            // A burning entity must keep ticking to burn down and be put out, so make sure it is scheduled.
+            if (!wasBurning && this.level != null) {
+                this.scheduleUpdate();
+            }
         }
     }
 
