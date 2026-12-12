@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -16,6 +17,8 @@ public final class SetupWizardSupport {
     public static final int DEFAULT_PORT = 19132;
     public static final int DEFAULT_GAMEMODE = 0;
     public static final int DEFAULT_MAX_PLAYERS = 20;
+    public static final int MIN_VIEW_DISTANCE = 2;
+    public static final int MAX_VIEW_DISTANCE = 96;
     private static final String LANGUAGE_CODE_PATTERN = "^[a-z]{3}$";
 
     private SetupWizardSupport() {
@@ -70,6 +73,18 @@ public final class SetupWizardSupport {
         return maxPlayers;
     }
 
+    public static int parseViewDistanceOrDefault(String input, int defaultViewDistance) {
+        String normalized = normalize(input);
+        if (normalized.isEmpty()) {
+            return defaultViewDistance;
+        }
+        int viewDistance = Integer.parseInt(normalized);
+        if (viewDistance < MIN_VIEW_DISTANCE || viewDistance > MAX_VIEW_DISTANCE) {
+            throw new IllegalArgumentException("View distance must be between " + MIN_VIEW_DISTANCE + " and " + MAX_VIEW_DISTANCE);
+        }
+        return viewDistance;
+    }
+
     public static boolean parseYesNoOrDefault(String input, boolean defaultValue) {
         String normalized = normalize(input).toLowerCase(Locale.ENGLISH);
         if (normalized.equals("y") || normalized.equals("yes")) {
@@ -79,6 +94,35 @@ public final class SetupWizardSupport {
             return false;
         }
         return defaultValue;
+    }
+
+    /**
+     * Strict yes/no parsing: unlike {@link #parseYesNoOrDefault(String, boolean)}, an unrecognised answer is
+     * reported as empty so the caller can ask again. Blank or null input selects the default.
+     */
+    static Optional<Boolean> parseYesNo(String input, boolean defaultValue) {
+        String normalized = normalize(input).toLowerCase(Locale.ENGLISH);
+        if (normalized.isEmpty()) {
+            return Optional.of(defaultValue);
+        }
+        if (normalized.equals("y") || normalized.equals("yes")) {
+            return Optional.of(true);
+        }
+        if (normalized.equals("n") || normalized.equals("no")) {
+            return Optional.of(false);
+        }
+        return Optional.empty();
+    }
+
+    static String formatValuePrompt(String label, String currentValue) {
+        return label + " [" + currentValue + "]: ";
+    }
+
+    /**
+     * The capital letter marks the answer selected by pressing ENTER.
+     */
+    static String formatYesNoPrompt(String question, boolean defaultYes) {
+        return question + (defaultYes ? " (Y/n): " : " (y/N): ");
     }
 
     public static List<String> parseCommaSeparatedNames(String input) {

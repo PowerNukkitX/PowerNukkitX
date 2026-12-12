@@ -482,6 +482,9 @@ public class Server {
             this.settings.gameplaySettings().gamemode(wizardConfig.getGamemode());
             this.settings.baseSettings().allowList(wizardConfig.isWhitelistEnabled());
             this.settings.networkSettings().enableQuery(wizardConfig.isQueryEnabled());
+            this.settings.gameplaySettings().viewDistance(wizardConfig.getViewDistance());
+            this.settings.baseSettings().xboxAuth(wizardConfig.isXboxAuth());
+            this.settings.levelSettings().levelThread(wizardConfig.isLevelThread());
         } else {
             this.settings.baseSettings().language(chooseLanguage);
             if (wizardConfig != null) {
