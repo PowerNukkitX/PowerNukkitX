@@ -343,9 +343,8 @@ public class LevelDBChunkSerializer {
         for (int ySection = minSectionY; ySection <= dimensionInfo.getMaxSectionY(); ySection++) {
             byte[] bytes = db.get(LevelDBKeyUtil.CHUNK_SECTION_PREFIX.getKey(builder.getChunkX(), builder.getChunkZ(), ySection, dimensionInfo));
             if (bytes != null) {
-                ByteBuf byteBuf = ByteBufAllocator.DEFAULT.ioBuffer();
+                ByteBuf byteBuf = Unpooled.wrappedBuffer(bytes);
                 try {
-                    byteBuf.writeBytes(bytes);
                     byte subChunkVersion = byteBuf.readByte();
                     int layers = 2;
                     switch (subChunkVersion) {

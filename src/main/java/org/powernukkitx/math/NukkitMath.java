@@ -148,13 +148,7 @@ public class NukkitMath {
             return 1;
         }
 
-        int bits = 0;
-        while (data != 0) {
-            data >>>= 1;
-            bits++;
-        }
-
-        return bits;
+        return Integer.SIZE - Integer.numberOfLeadingZeros(data);
     }
 
     public static int bitLength(int data) {
@@ -166,13 +160,7 @@ public class NukkitMath {
             return 1;
         }
 
-        int bits = 0;
-        while (data != 0) {
-            data >>>= 1;
-            bits++;
-        }
-
-        return bits;
+        return Integer.SIZE - Integer.numberOfLeadingZeros(data);
     }
 
     public static int bitLength(long data) {
@@ -184,13 +172,7 @@ public class NukkitMath {
             return 1;
         }
 
-        int bits = 0;
-        while (data != 0) {
-            data >>>= 1;
-            bits++;
-        }
-
-        return bits;
+        return Long.SIZE - Long.numberOfLeadingZeros(data);
     }
 
     public static int bitLength(BigInteger data) {

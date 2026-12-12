@@ -6,12 +6,10 @@ import org.powernukkitx.utils.EventException;
 import lombok.extern.slf4j.Slf4j;
 import org.objectweb.asm.*;
 
-import java.lang.ref.WeakReference;
-import java.lang.reflect.InaccessibleObjectException;
+import java.lang.invoke.MethodHandles;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.objectweb.asm.Opcodes.*;
@@ -55,19 +53,29 @@ public class MethodEventExecutor implements EventExecutor {
         return method;
     }
 
+    /**
+     * Generates an executor that calls {@code method} directly, defined as a hidden class in the listener's package.
+     *
+     * @return the executor, or {@code null} if the method is not public or the class cannot be defined
+     */
     public static EventExecutor compile(Class<? extends Listener> listenerClass, Method method) {
-        return compile(listenerClass.getClassLoader(), listenerClass, method);
-    }
-
-    public static EventExecutor compile(ClassLoader classLoader, Class<? extends Listener> listenerClass, Method method) {
         if (!Modifier.isPublic(method.getModifiers())) {
+            return null;
+        }
+
+        MethodHandles.Lookup listenerLookup;
+        try {
+            listenerLookup = MethodHandles.privateLookupIn(listenerClass, MethodHandles.lookup());
+        } catch (IllegalAccessException e) {
             return null;
         }
 
         var eventClass = method.getParameterTypes()[0];
         var eventType = Type.getType(eventClass);
         var listenerType = Type.getType(listenerClass);
-        var internalName = "org/powernukkitx/plugin/PNXMethodEventExecutor$" + compileTime.incrementAndGet();
+        var packageName = listenerClass.getPackageName();
+        var internalName = (packageName.isEmpty() ? "" : packageName.replace('.', '/') + "/")
+                + "PNXMethodEventExecutor$" + compileTime.incrementAndGet();
 
         ClassWriter classWriter = new ClassWriter(0);
         FieldVisitor fieldVisitor;
@@ -147,33 +155,11 @@ public class MethodEventExecutor implements EventExecutor {
         classWriter.visitEnd();
 
         try {
-            var clazz = loadClass(classLoader, classWriter.toByteArray());
+            var clazz = listenerLookup.defineHiddenClass(classWriter.toByteArray(), true).lookupClass();
             return (EventExecutor) clazz.getConstructor(Method.class).newInstance(method);
-        } catch (ClassNotFoundException | NoSuchMethodException | InvocationTargetException | IllegalAccessException | InstantiationException e) {
+        } catch (ReflectiveOperationException | LinkageError e) {
+            log.debug("Could not compile an executor for {}", method, e);
             return null;
         }
-    }
-
-    private static WeakReference<Method> defineClassMethodRef = new WeakReference<>(null);
-
-    private static Class<?> loadClass(ClassLoader loader, byte[] b) throws ClassNotFoundException, NoSuchMethodException, InvocationTargetException, IllegalAccessException, InaccessibleObjectException {
-        Class<?> clazz;
-        java.lang.reflect.Method method;
-        if (defineClassMethodRef.get() == null) {
-            var cls = Class.forName("java.lang.ClassLoader");
-            method = cls.getDeclaredMethod("defineClass", String.class, byte[].class, int.class, int.class);
-            defineClassMethodRef = new WeakReference<>(method);
-        } else {
-            method = defineClassMethodRef.get();
-        }
-        Objects.requireNonNull(method).setAccessible(true);
-        try {
-            var args =
-                    new Object[]{"org.powernukkitx.plugin.PNXMethodEventExecutor$" + compileTime.get(), b, 0, b.length};
-            clazz = (Class<?>) method.invoke(loader, args);
-        } finally {
-            method.setAccessible(false);
-        }
-        return clazz;
     }
 }

@@ -25,15 +25,15 @@ public record PaddedBitArray(BitArrayVersion version, int size, int[] words) imp
 
     @Override
     public void set(int index, int value) {
-        final int arrayIndex = index / this.version.entriesPerWord;
-        final int offset = (index % this.version.entriesPerWord) * this.version.bits;
+        final int arrayIndex = this.version.wordIndex(index);
+        final int offset = (index - arrayIndex * this.version.entriesPerWord) * this.version.bits;
         this.words[arrayIndex] = this.words[arrayIndex] & ~(this.version.maxEntryValue << offset) | (value & this.version.maxEntryValue) << offset;
     }
 
     @Override
     public int get(int index) {
-        final int arrayIndex = index / this.version.entriesPerWord;
-        final int offset = (index % this.version.entriesPerWord) * this.version.bits;
+        final int arrayIndex = this.version.wordIndex(index);
+        final int offset = (index - arrayIndex * this.version.entriesPerWord) * this.version.bits;
         return (this.words[arrayIndex] >>> offset) & this.version.maxEntryValue;
     }
 

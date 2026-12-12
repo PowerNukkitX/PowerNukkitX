@@ -41,7 +41,6 @@ import org.powernukkitx.command.SimpleCommandMap;
 import org.powernukkitx.command.defaults.WorldCommand;
 import org.powernukkitx.command.function.FunctionManager;
 import org.powernukkitx.config.ServerSettings;
-import org.powernukkitx.config.category.NetworkSettings;
 import org.powernukkitx.config.YamlSnakeYamlConfigurer;
 import org.powernukkitx.config.updater.ConfigUpdater;
 import org.powernukkitx.console.NukkitConsole;
@@ -1231,9 +1230,6 @@ public class Server {
 
         try {
             // Close thread pool
-            try (ForkJoinPool pool = ForkJoinPool.commonPool()) {
-                pool.shutdownNow();
-            }
             this.computeThreadPool.shutdownNow();
         } catch (Throwable e) {
             log.error("Exception while closing thread pools", e);

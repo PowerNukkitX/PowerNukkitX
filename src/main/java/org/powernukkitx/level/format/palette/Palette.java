@@ -25,6 +25,7 @@ import org.cloudburstmc.nbt.NbtUtils;
 import org.cloudburstmc.protocol.common.util.VarInts;
 
 import java.io.IOException;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -228,10 +229,35 @@ public class Palette<V> {
                 + MAX_VARINT_BYTES + this.palette.size() * bytesPerEntry);
     }
 
+    /**
+     * Writes {@code words} as little-endian ints in one bulk copy where the buffer exposes a single NIO view.
+     */
+    protected static void writeWordsLE(ByteBuf byteBuf, int[] words) {
+        final int length = words.length * Integer.BYTES;
+        byteBuf.ensureWritable(length);
+        final int writerIndex = byteBuf.writerIndex();
+        if (byteBuf.nioBufferCount() == 1) {
+            byteBuf.nioBuffer(writerIndex, length).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer().put(words);
+        } else {
+            for (int i = 0; i < words.length; i++) byteBuf.setIntLE(writerIndex + i * Integer.BYTES, words[i]);
+        }
+        byteBuf.writerIndex(writerIndex + length);
+    }
+
+    /**
+     * Fills {@code words} with little-endian ints read in one bulk copy.
+     */
+    protected static void readWordsLE(ByteBuf byteBuf, int[] words) {
+        final int length = words.length * Integer.BYTES;
+        final int readerIndex = byteBuf.readerIndex();
+        byteBuf.nioBuffer(readerIndex, length).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer().get(words);
+        byteBuf.readerIndex(readerIndex + length);
+    }
+
     protected void writeWords(ByteBuf byteBuf, RuntimeDataSerializer<V> serializer) {
         ensureWordCapacity(byteBuf, MAX_VARINT_BYTES);
         byteBuf.writeByte(getPaletteHeader(this.bitArray.version(), true));
-        for (int word : this.bitArray.words()) byteBuf.writeIntLE(word);
+        writeWordsLE(byteBuf, this.bitArray.words());
         this.bitArray.writeSizeToNetwork(byteBuf, this.palette.size());
         for (V value : this.palette) {
             VarInts.writeInt(byteBuf, serializer.serialize(value));
@@ -241,7 +267,7 @@ public class Palette<V> {
     public void writeToStoragePersistent(ByteBuf byteBuf, PersistentDataSerializer<V> serializer) {
         ensureWordCapacity(byteBuf, Integer.BYTES);
         byteBuf.writeByte(Palette.getPaletteHeader(this.bitArray.version(), false));
-        for (int word : this.bitArray.words()) byteBuf.writeIntLE(word);
+        writeWordsLE(byteBuf, this.bitArray.words());
         byteBuf.writeIntLE(this.palette.size());
         try (final ByteBufOutputStream bufOutputStream = new ByteBufOutputStream(byteBuf);
              final NBTOutputStream nbtOutputStream = NbtUtils.createWriterLE(bufOutputStream)) {
@@ -291,7 +317,7 @@ public class Palette<V> {
 
         ensureWordCapacity(byteBuf, Integer.BYTES);
         byteBuf.writeByte(Palette.getPaletteHeader(this.bitArray.version(), true));
-        for (int word : this.bitArray.words()) byteBuf.writeIntLE(word);
+        writeWordsLE(byteBuf, this.bitArray.words());
         byteBuf.writeIntLE(this.palette.size());
         for (V value : this.palette) byteBuf.writeIntLE(serializer.serialize(value));
     }
@@ -474,7 +500,7 @@ public class Palette<V> {
     protected void readWords(ByteBuf byteBuf, BitArrayVersion version) {
         final int wordCount = version.getWordsForSize(ChunkSection.SIZE);
         final int[] words = new int[wordCount];
-        for (int i = 0; i < wordCount; i++) words[i] = byteBuf.readIntLE();
+        readWordsLE(byteBuf, words);
 
         this.bitArray = version.createArray(ChunkSection.SIZE, words);
         this.clearPalette();
