@@ -27,7 +27,6 @@ import org.cloudburstmc.protocol.common.util.VarInts;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -571,15 +570,25 @@ public class Palette<V> {
 
     @Override
     public int hashCode() {
-        return Arrays.hashCode(new Object[]{palette, bitArray.version(), bitArray.size(), Arrays.hashCode(bitArray.words())});
+        int wordsHash = 0;
+        if (!(bitArray instanceof ZeroBitArray)) {
+            for (int word : bitArray.words()) {
+                wordsHash = 31 * wordsHash + word;
+            }
+        }
+        int hash = 31 * palette.hashCode() + bitArray.version().hashCode();
+        hash = 31 * hash + bitArray.size();
+        return 31 * hash + wordsHash;
     }
 
     private static boolean sameEntries(BitArray first, BitArray second) {
         if (first == second) return true;
         if (first == null || second == null) return false;
-        if (first instanceof ZeroBitArray || second instanceof ZeroBitArray) {
-            return first.version() == second.version() && first.size() == second.size() && isAllZero(first.words()) && isAllZero(second.words());
+        if (first.version() != second.version() || first.size() != second.size()) return false;
+        if (first instanceof ZeroBitArray) {
+            return second instanceof ZeroBitArray || isAllZero(second.words());
         }
+        if (second instanceof ZeroBitArray) return isAllZero(first.words());
         return first.equals(second);
     }
 
