@@ -5,18 +5,23 @@ import org.cloudburstmc.protocol.bedrock.data.skin.ImageData;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.powernukkitx.utils.SkinConverter;
+import org.powernukkitx.utils.SkinUtils;
 
 import java.util.List;
 
 class SkinTest {
 
     private static org.cloudburstmc.protocol.bedrock.data.skin.Skin protocolSkin() {
+        return protocolSkin(64, 64);
+    }
+
+    private static org.cloudburstmc.protocol.bedrock.data.skin.Skin protocolSkin(int width, int height) {
         return org.cloudburstmc.protocol.bedrock.data.skin.Skin.builder()
             .skinId("Standard_Custom")
             .playFabId("")
             .geometryName("")
             .skinResourcePatch("{\"geometry\":{\"default\":\"geometry.humanoid.custom\"}}")
-            .skinData(ImageData.of(64, 64, new byte[64 * 64 * 4]))
+            .skinData(ImageData.of(width, height, new byte[width * height * 4]))
             .animations(List.of())
             .capeData(ImageData.EMPTY)
             .geometryData("")
@@ -29,6 +34,14 @@ class SkinTest {
             .tintColors(List.of())
             .geometryDataEngineVersion("")
             .build();
+    }
+
+    @Test
+    void validatesSkinDimensionBoundary() {
+        Assertions.assertTrue(SkinUtils.isValid(protocolSkin()));
+        Assertions.assertTrue(SkinUtils.isValid(protocolSkin(256, 256)));
+        Assertions.assertFalse(SkinUtils.isValid(protocolSkin(512, 64)));
+        Assertions.assertFalse(SkinUtils.isValid(protocolSkin(64, 512)));
     }
 
     @Test
