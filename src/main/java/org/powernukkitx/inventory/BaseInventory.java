@@ -581,7 +581,7 @@ public abstract class BaseInventory implements Inventory {
             }
 
             for (Item item : this.slots.values()) {
-                if (item == null || item.isNull() || item.getCount() < item.getMaxStackSize() || item.getCount() < this.getMaxStackSize()) {
+                if (item == null || item.isNull() || item.getCount() < Math.min(item.getMaxStackSize(), this.getMaxStackSize())) {
                     return false;
                 }
             }

@@ -52,4 +52,13 @@ class BaseInventoryCapacityTest {
         Assertions.assertTrue(inventory.canAddItem(pearls.clone()));
         Assertions.assertEquals(0, inventory.addItem(pearls.clone()).length);
     }
+    @Test
+    void inventoryOfFullSixteenStacksIsFull() {
+        Inventory inventory = new BaseInventory(null, ContainerType.CONTAINER, 2) {};
+        Item pearls = Item.get(ItemID.ENDER_PEARL);
+        pearls.setCount(pearls.getMaxStackSize());
+        inventory.setItem(0, pearls.clone());
+        inventory.setItem(1, pearls.clone());
+        Assertions.assertTrue(inventory.isFull());
+    }
 }
