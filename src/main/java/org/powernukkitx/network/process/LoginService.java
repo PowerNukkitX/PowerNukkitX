@@ -188,11 +188,11 @@ public final class LoginService {
     public void cancelWaiting(Runnable resume) {
         synchronized (this.waiting) {
             this.waiting.removeIf(waiter -> {
-               if (waiter.resume() != resume){
-                   return false;
-               }
-               this.releaseWaitingAddress(waiter.address());
-               return true;
+                if (waiter.resume() != resume) {
+                    return false;
+                }
+                this.releaseWaitingAddress(waiter.address());
+                return true;
             });
         }
     }
@@ -247,9 +247,9 @@ public final class LoginService {
     /**
      * Guarded by waiting, like the queue itself.
      */
-    private void releaseWaitingAddress(@Nullable InetAddress address){
+    private void releaseWaitingAddress(@Nullable InetAddress address) {
         final InetAddress limited = this.limitedAddress(address);
-        if (limited != null){
+        if (limited != null) {
             this.waitingLoginsByAddress.computeIfPresent(limited, (key, count) -> count > 1 ? count - 1 : null);
         }
     }
