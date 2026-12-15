@@ -6,7 +6,6 @@ import org.powernukkitx.block.BlockState;
 import org.powernukkitx.block.BlockStateImpl;
 import org.powernukkitx.level.format.ChunkSection;
 import org.powernukkitx.level.format.bitarray.BitArrayVersion;
-import org.powernukkitx.level.format.bitarray.ZeroBitArray;
 import org.powernukkitx.registry.Registries;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -139,7 +138,7 @@ public class PaletteConsistencyTest {
             BlockPalette restored = new BlockPalette(states[1]);
             restored.readFromStoragePersistent(buf, Registries.BLOCKSTATE::get);
             Assertions.assertFalse(buf.isReadable());
-            Assertions.assertInstanceOf(ZeroBitArray.class, restored.bitArray);
+            Assertions.assertSame(original.bitArray, restored.bitArray);
             for (int i = 0; i < ChunkSection.SIZE; i++) {
                 Assertions.assertEquals(states[0], restored.get(i));
             }
