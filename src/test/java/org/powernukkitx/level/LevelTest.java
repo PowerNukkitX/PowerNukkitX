@@ -16,11 +16,52 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.powernukkitx.TestUtils.gameLoop0;
 import static org.powernukkitx.TestUtils.resetPlayerStatus;
 
 @ExtendWith(GameMockExtension.class)
 public class LevelTest {
+
+    @Test
+    void concurrentChunkLoaderHandoff(Level level) throws Exception {
+        ChunkLoader first = mock(ChunkLoader.class);
+        ChunkLoader second = mock(ChunkLoader.class);
+        when(first.getLoaderId()).thenReturn(10001);
+        when(second.getLoaderId()).thenReturn(10002);
+        int x = 128;
+        int z = 128;
+        level.registerChunkLoader(first, x, z, false);
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            ChunkLoader current = first;
+            for (int i = 0; i < 200; i++) {
+                ChunkLoader next = current == first ? second : first;
+                CountDownLatch start = new CountDownLatch(1);
+                var registration = executor.submit(() -> {
+                    start.await();
+                    level.registerChunkLoader(next, x, z, false);
+                    return null;
+                });
+                start.countDown();
+                level.unregisterChunkLoader(current, x, z, true);
+                registration.get(5, TimeUnit.SECONDS);
+
+                Assertions.assertArrayEquals(new ChunkLoader[]{next}, level.getChunkLoaders(x, z));
+                Assertions.assertSame(next, level.getLoaders().get(next.getLoaderId()));
+                Assertions.assertFalse(level.getLoaders().containsKey(current.getLoaderId()));
+                current = next;
+            }
+        } finally {
+            level.unregisterChunkLoader(first, x, z, true);
+            level.unregisterChunkLoader(second, x, z, true);
+            level.cancelUnloadChunkRequest(x, z);
+        }
+    }
 
     @Test
     void test_getRedstonePower(Level level) {
