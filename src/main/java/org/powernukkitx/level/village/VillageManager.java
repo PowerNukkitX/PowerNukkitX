@@ -614,17 +614,19 @@ public final class VillageManager {
      */
     public boolean isRaider(Entity entity) {
         if (entity.getLevel() != level || !entity.isAlive() || entity.isClosed()) return false;
-        String villageId = entity.getNbt().getString("RaidVillageUUID");
-        if (villageId.isEmpty()) return false;
-        Village village;
-        try {
-            village = villages.get(UUID.fromString(villageId));
-        } catch (IllegalArgumentException ignored) {
-            return false;
-        }
+        Village village = raidVillageOf(entity.getNbt().getString("RaidVillageUUID"));
         VillageRaid raid = village == null ? null : village.raid();
         return raid != null && raid.status() == VillageRaid.STATUS_ONGOING && !raid.isFinished()
                 && raid.raiders().contains(entity.uniqueIdLong());
+    }
+
+    private @Nullable Village raidVillageOf(String villageId) {
+        if (villageId.isEmpty()) return null;
+        try {
+            return villages.get(UUID.fromString(villageId));
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     private void configureRaider(Village village, Entity raider) {
@@ -875,13 +877,7 @@ public final class VillageManager {
         if (villageId.isEmpty()) {
             return;
         }
-        Village village;
-        try {
-            village = villages.get(UUID.fromString(villageId));
-        } catch (IllegalArgumentException ignored) {
-            clearRaider(raider, false);
-            return;
-        }
+        Village village = raidVillageOf(villageId);
         VillageRaid raid = village == null ? null : village.raid();
         if (raid != null && raid.state() == VillageRaid.STATE_CELEBRATING
                 && raid.status() == VillageRaid.STATUS_LOSS
@@ -906,14 +902,7 @@ public final class VillageManager {
      * @param raider entity whose current health must survive a chunk unload
      */
     public void rememberRaiderHealth(@NotNull EntityIntelligent raider) {
-        String villageId = raider.getNbt().getString("RaidVillageUUID");
-        if (villageId.isEmpty()) return;
-        Village village;
-        try {
-            village = villages.get(UUID.fromString(villageId));
-        } catch (IllegalArgumentException ignored) {
-            return;
-        }
+        Village village = raidVillageOf(raider.getNbt().getString("RaidVillageUUID"));
         VillageRaid raid = village == null ? null : village.raid();
         if (raid != null && !raid.isFinished() && raid.raiders().contains(raider.uniqueIdLong())) {
             raid.raiderHealth().put(raider.uniqueIdLong(), raider.getHealth());

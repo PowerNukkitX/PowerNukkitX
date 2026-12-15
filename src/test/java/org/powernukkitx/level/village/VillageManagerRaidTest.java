@@ -145,6 +145,28 @@ class VillageManagerRaidTest {
     }
 
     @Test
+    void reloadOnlyClearsRaidStateWhenAnAssociationWasSaved() {
+        Level level = normalDifficultyLevel();
+        VillageManager manager = new VillageManager(level);
+        Village village = manager.createVillage(new BlockVector3(0, 64, 0));
+        EntityPillager raider = raider(village);
+        CompoundTag nbt = raider.getNbt();
+        nbt.remove("RaidVillageUUID");
+
+        manager.restoreRaider(raider);
+
+        verify(raider, never()).setPersistent(false);
+        verify(raider, never()).setRaiding(false);
+
+        nbt.putString("RaidVillageUUID", "invalid-uuid");
+        manager.restoreRaider(raider);
+
+        assertFalse(nbt.contains("RaidVillageUUID"));
+        verify(raider).setPersistent(false);
+        verify(raider).setRaiding(false);
+    }
+
+    @Test
     void invalidVillageLosesItsRaidAndStartsRaiderCelebration() {
         Level level = normalDifficultyLevel();
         VillageManager manager = new VillageManager(level);
