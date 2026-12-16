@@ -42,4 +42,4 @@ This foundation does not yet implement RakNet, the Bedrock login/resource-pack h
 
 ## License
 
-LGPL-3.0-or-later. See `LICENSE` before distributing derivative components.
+The repository retains its existing LGPL-3.0 license; see `LICENSE`.
