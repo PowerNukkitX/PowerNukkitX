@@ -12,10 +12,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * Loads BedrockExtractor's manifest and verifies every listed file before
- * exposing the data set to registries.
- */
+/** Loads the real BedrockExtractor manifest format and verifies every listed file. */
 public final class GameDataLoader {
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -27,13 +24,15 @@ public final class GameDataLoader {
         }
 
         JsonNode manifest = mapper.readTree(manifestPath.toFile());
-        String gameVersion = firstText(manifest, "gameVersion", "game_version", "version");
-        int protocol = firstInt(manifest, "protocolVersion", "protocol_version");
+        String bdsVersion = text(manifest, "bdsVersion");
+        String releaseTag = text(manifest, "releaseTag");
+        String gameVersion = releaseTag != null ? releaseTag : bdsVersion;
+        int protocol = manifest.path("protocol").asInt(-1);
         if (gameVersion == null || protocol <= 0) {
-            throw new IOException("Manifest does not expose a recognized game version and protocol version");
+            throw new IOException("Invalid BedrockExtractor manifest: expected bdsVersion/releaseTag and protocol");
         }
 
-        Map<String, String> hashes = readHashes(manifest);
+        Map<String, String> hashes = readHashes(manifest.path("sha256"));
         if (hashes.isEmpty()) {
             throw new IOException("Manifest contains no SHA-256 file entries");
         }
@@ -51,44 +50,23 @@ public final class GameDataLoader {
                 throw new IOException("SHA-256 mismatch for " + entry.getKey());
             }
         }
-
         return new GameDataSet(gameVersion, protocol, root, hashes);
     }
 
-    private Map<String, String> readHashes(JsonNode manifest) {
+    private Map<String, String> readHashes(JsonNode node) throws IOException {
         Map<String, String> result = new LinkedHashMap<>();
-        JsonNode files = manifest.path("files");
-        if (files.isObject()) {
-            files.fields().forEachRemaining(field -> {
-                JsonNode value = field.getValue();
-                String hash = value.isTextual() ? value.asText()
-                        : firstText(value, "sha256", "sha-256", "hash");
-                if (hash != null) result.put(field.getKey(), hash);
-            });
-        } else if (files.isArray()) {
-            for (JsonNode file : files) {
-                String name = firstText(file, "name", "path", "file");
-                String hash = firstText(file, "sha256", "sha-256", "hash");
-                if (name != null && hash != null) result.put(name, hash);
-            }
+        if (!node.isObject()) {
+            throw new IOException("BedrockExtractor manifest field 'sha256' must be an object");
         }
+        node.fields().forEachRemaining(entry -> {
+            if (entry.getValue().isTextual()) result.put(entry.getKey(), entry.getValue().asText());
+        });
         return result;
     }
 
-    private String firstText(JsonNode node, String... names) {
-        for (String name : names) {
-            JsonNode value = node.path(name);
-            if (value.isTextual() && !value.asText().isBlank()) return value.asText();
-        }
-        return null;
-    }
-
-    private int firstInt(JsonNode node, String... names) {
-        for (String name : names) {
-            JsonNode value = node.path(name);
-            if (value.canConvertToInt()) return value.asInt();
-        }
-        return -1;
+    private String text(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        return value.isTextual() && !value.asText().isBlank() ? value.asText() : null;
     }
 
     private String sha256(Path file) throws IOException {
@@ -97,13 +75,11 @@ public final class GameDataLoader {
             try (var input = Files.newInputStream(file)) {
                 byte[] buffer = new byte[8192];
                 int read;
-                while ((read = input.read(buffer)) >= 0) {
-                    digest.update(buffer, 0, read);
-                }
+                while ((read = input.read(buffer)) != -1) digest.update(buffer, 0, read);
             }
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 is required by every Java implementation", impossible);
+            throw new IllegalStateException("SHA-256 is required by Java", impossible);
         }
     }
 }
