@@ -1,63 +1,45 @@
-<!-- markdownlint-disable MD033 -->
-<p align="center">
-    <a href="https://powernukkitx.org">
-      <img src="https://avatars.githubusercontent.com/u/99014792" width=20% alt="PNX Logo">
-    </a>
-    <p align="center">
-        <strong>
-            A Minecraft Bedrock Edition Server Software, open source and written in java
-            <br>
-            Not affiliated with Mojang AB.
-        </strong>
-    </p>
-</p>
+# PowerTodiumX
 
-<p align="center">
-  <img src="https://img.shields.io/github/v/release/PowerNukkitX/PowerNukkitX?label=version&sort=semver" alt="Version">
-  <img src="https://img.shields.io/badge/minecraft-v26.70%20(Bedrock)-56383E" alt="Minecraft">
-  <img src="https://img.shields.io/badge/protocol-2259-blue" alt="Protocol">
-  <img src="https://img.shields.io/badge/action-all%20builds-FF9B21" alt="Action">
-  <img src="https://img.shields.io/discord/944227466912870410?label=discord&color=7289DA&logo=discord" alt="Discord">
-  <img src="https://img.shields.io/badge/documentation-yes-brightgreen.svg" alt="Documentation">
-  <img src="https://codecov.io/github/PowerNukkitX/PowerNukkitX/graph/badge.svg?token=84HDP13KC3" alt="Codecov">
-  <img src="https://app.codacy.com/project/badge/Grade/756e509c721e4c7296ec98bca95194d9" alt="Codacy">
-  <img src="https://img.shields.io/badge/License-LGPL--3-yellow.svg" alt="License">
-</p>
+A new, independently designed Minecraft: Bedrock Edition server written in Java.
 
-<br>
+> **Status: foundation / experimental.** This branch is a clean source-tree restart. It is not yet a playable Bedrock server.
 
-**Feature-rich, highly customizable third-party server software for Minecraft: Bedrock Edition.**
+## Goals
 
-- 🪄 Custom Item, Block and Entity support
-- 🤖 Vanilla-like Mob AI
-- 🪴 Vanilla World Generation
-- ✏️ Full Vanilla Command Support
-- 🗃️ Full Item, Block and Container Support
-- 🗿 More features to discover...
+- Java 25 and Gradle.
+- Bedrock 1.26.70 baseline (protocol 2259).
+- Server architecture designed independently; no PowerNukkitX runtime code is used in this source tree.
+- Versioned game-data ingestion from [BedrockExtractor](https://github.com/PowerNukkitX/BedrockExtractor).
+- Native Java plugin API.
+- A JavaScript runtime and a compatibility layer for selected `@minecraft/server` APIs.
+- Behavior Pack and Resource Pack loading, entity/component systems, world storage and networking.
 
-## 🛠️ Getting Started
+## Modules
 
-To get started, check out our [documentation](https://powernukkitx.org/docs/).
+| Module | Responsibility |
+| --- | --- |
+| `:server` | Executable and lifecycle |
+| `:bedrock-data` | Extractor manifest, hashes and versioned data |
+| `:plugin-api` | Stable Java plugin contracts |
+| `:script-runtime` | JavaScript runtime boundary and Bedrock Script API bridge |
 
-## ❤️ Community & Support
+## Build
 
-Join our [Discord](https://discord.gg/apwd7uauZg) server to chat with other users, developers and server owners.
+Requires JDK 25 and Gradle 9.2.1 or newer.
 
-## 🌟 Plugins
+```sh
+gradle clean test build
+gradle :server:run
+```
 
-Browse community-made plugins for your server in our [Plugin Hub](https://powernukkitx.org/plugins).<br />
-Want to create your own? Our [documentation](https://powernukkitx.org/docs/development) will help you get started.
+## BedrockExtractor integration
 
-## 🤝 Contributing to PowerNukkitX
+The server consumes the published release assets and verifies them against the release manifest. It does not need to run the extractor on every startup. The extractor currently documents block palettes, items, recipes, creative inventory, biomes, tags and other game data. Script API compatibility is a separate runtime implementation; the extractor's game-data output must not be mistaken for an implementation of Mojang's JavaScript APIs.
 
-Contributions, issues and feature requests are welcome!<br />
-Feel free to check [issues page](https://github.com/PowerNukkitX/PowerNukkitX/issues). Also take a look at
-the [contributing guide](./CONTRIBUTING.md).
+## Current limitations
 
-## Give a ⭐️ if this project helped you
+This foundation does not yet implement RakNet, the Bedrock login/resource-pack handshake, chunk serialization, gameplay, or a complete `@minecraft/server` surface. Those are explicit engineering milestones, not claimed features.
 
-[![Contributors](https://contrib.rocks/image?repo=PowerNukkitX/PowerNukkitX)](https://github.com/PowerNukkitX/PowerNukkitX/graphs/contributors)
+## License
 
-## 📝 License Information
-
-This project is licensed under LGPL-3.0. Please see the [LICENSE](/LICENSE) file for details.
+LGPL-3.0-or-later. See `LICENSE` before distributing derivative components.
