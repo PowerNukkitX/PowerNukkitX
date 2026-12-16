@@ -2,6 +2,7 @@ package org.powernukkitx.block;
 
 import org.powernukkitx.block.definition.BlockDefinition;
 
+import org.powernukkitx.item.ItemTool;
 import org.jetbrains.annotations.NotNull;
 
 public class BlockPackedMud extends BlockSolid {
@@ -9,6 +10,7 @@ public class BlockPackedMud extends BlockSolid {
     public static final BlockDefinition DEFINITION = SOLID.toBuilder()
             .hardness(1)
             .resistance(3)
+            .toolType(ItemTool.TYPE_PICKAXE)
             .build();
 
     @Override

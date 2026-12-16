@@ -11,6 +11,7 @@ public class BlockTuffBrickStairs extends BlockStairs {
     public static final BlockDefinition DEFINITION = BlockStairs.DEFINITION.toBuilder()
             .hardness(1.5f)
             .resistance(6f)
+            .toolType(ItemTool.TYPE_PICKAXE)
             .toolTier(ItemTool.TIER_WOODEN)
             .canHarvestWithHand(false)
             .build();
