@@ -5928,27 +5928,47 @@ public abstract class Entity extends Location implements Metadatable, EntityID {
         return this.collisionBlocks;
     }
 
+    /**
+     * Finds overlapping step sensors in the block layer immediately below the entity's feet.
+     * Airborne entities activate no sensors.
+     *
+     * @return the step sensors ordered by descending horizontal overlap with the entity's
+     * bounding box, with equal overlaps in scan order
+     */
     protected List<Block> getBlocksUnderEntity() {
         List<Block> blocks = new ArrayList<>();
         if (!this.isOnGround()) {
             return blocks;
         }
 
-        double x = this.getX();
-        double y = this.getY();
-        double z = this.getZ();
-        double epsilon = 0.01;
-        int blockX = NukkitMath.floorDouble(x);
-        int blockY = NukkitMath.floorDouble(y - epsilon);
-        int blockZ = NukkitMath.floorDouble(z);
-
-        Block blockBelow = this.level.getBlock(blockX, blockY, blockZ);
-
-        if (blockBelow.hasEntityStepSensor()) {
-            blocks.add(blockBelow);
+        AxisAlignedBB box = this.boundingBox;
+        double feetY = box.getMinY();
+        int blockY = NukkitMath.floorDouble(feetY - AxisAlignedBB.collisionEpsilon(feetY));
+        int minX = NukkitMath.floorDouble(box.getMinX());
+        int minZ = NukkitMath.floorDouble(box.getMinZ());
+        int endX = NukkitMath.ceilDouble(box.getMaxX());
+        int endZ = NukkitMath.ceilDouble(box.getMaxZ());
+        for (int x = minX; x < endX; ++x) {
+            for (int z = minZ; z < endZ; ++z) {
+                Block blockBelow = this.level.getBlock(x, blockY, z);
+                if (blockBelow.hasEntityStepSensor()) {
+                    blocks.add(blockBelow);
+                }
+            }
         }
 
+        if (blocks.size() > 1) {
+            blocks.sort((first, second) -> Double.compare(horizontalOverlap(box, second), horizontalOverlap(box, first)));
+        }
         return blocks;
+    }
+
+    private static double horizontalOverlap(AxisAlignedBB box, Block block) {
+        int x = block.getFloorX();
+        int z = block.getFloorZ();
+        double overlapX = Math.min(box.getMaxX(), x + 1.0) - Math.max(box.getMinX(), x);
+        double overlapZ = Math.min(box.getMaxZ(), z + 1.0) - Math.max(box.getMinZ(), z);
+        return overlapX * overlapZ;
     }
 
     public List<Block> getTickCachedStepOnBlocks() {
