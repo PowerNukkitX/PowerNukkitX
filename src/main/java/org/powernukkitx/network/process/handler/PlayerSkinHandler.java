@@ -1,6 +1,7 @@
 package org.powernukkitx.network.process.handler;
 
 import lombok.extern.slf4j.Slf4j;
+import org.cloudburstmc.protocol.bedrock.data.payload.skin.SerializedSkin;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerSkinPacket;
 import org.powernukkitx.Player;
 import org.powernukkitx.PlayerHandle;
@@ -41,9 +42,15 @@ public class PlayerSkinHandler implements PacketHandler<PlayerSkinPacket> {
             return;
         }
 
+        SerializedSkin serialized = packet.getSerializedSkin();
+        if (!SkinUtils.hasValidImages(serialized)) {
+            log.debug("{}: PlayerSkinPacket with invalid image data", playerHandle.getUsername());
+            return;
+        }
+
         boolean trusted = player.getServer().getSettings().playerSettings().forceSkinTrusted()
-                || SkinConverter.isTrusted(packet.getSerializedSkin());
-        Skin skin = new Skin(SkinConverter.fromSerializedSkin(packet.getSerializedSkin()), trusted);
+                || SkinConverter.isTrusted(serialized);
+        Skin skin = new Skin(SkinConverter.fromSerializedSkin(serialized), trusted);
 
         if (!SkinUtils.isValid(skin.getSkin())) {
             log.debug("{}: PlayerSkinPacket with invalid skin", playerHandle.getUsername());

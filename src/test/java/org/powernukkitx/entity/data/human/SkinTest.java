@@ -1,6 +1,7 @@
 package org.powernukkitx.entity.data.human;
 
 import org.cloudburstmc.protocol.bedrock.data.payload.skin.SerializedSkin;
+import org.cloudburstmc.protocol.bedrock.data.payload.skin.SkinImage;
 import org.cloudburstmc.protocol.bedrock.data.skin.ImageData;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -42,6 +43,26 @@ class SkinTest {
         Assertions.assertTrue(SkinUtils.isValid(protocolSkin(256, 256)));
         Assertions.assertFalse(SkinUtils.isValid(protocolSkin(512, 64)));
         Assertions.assertFalse(SkinUtils.isValid(protocolSkin(64, 512)));
+    }
+
+    @Test
+    void validatesSkinAndCapeBeforeAndAfterConversion() {
+        SerializedSkin skin = SkinConverter.toSerializedSkin(protocolSkin(256, 256), true);
+        assertImagesValid(skin, true);
+        skin.setCapeImageData(new SkinImage(64, 32, new byte[64 * 32 * 4]));
+        assertImagesValid(skin, true);
+        skin.setCapeImageData(new SkinImage(257, 1, new byte[257 * 4]));
+        assertImagesValid(skin, false);
+        skin.setCapeImageData(new SkinImage(64, 32, new byte[4]));
+        assertImagesValid(skin, false);
+        skin.setCapeImageData(new SkinImage(0, 0, new byte[0]));
+        skin.setImageData(new SkinImage(128, 128, new byte[64 * 64 * 4]));
+        assertImagesValid(skin, false);
+    }
+
+    private static void assertImagesValid(SerializedSkin skin, boolean expected) {
+        Assertions.assertEquals(expected, SkinUtils.hasValidImages(skin));
+        Assertions.assertEquals(expected, SkinUtils.isValid(SkinConverter.fromSerializedSkin(skin)));
     }
 
     @Test
