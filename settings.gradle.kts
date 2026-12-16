@@ -1,8 +1,2 @@
 rootProject.name = "PowerTodiumX"
-
-include(
-    ":server",
-    ":bedrock-data",
-    ":plugin-api",
-    ":script-runtime"
-)
+include(":server", ":bedrock-data", ":bedrock-protocol", ":plugin-api", ":script-runtime")
