@@ -58,7 +58,7 @@ public class BlockHayBlock extends BlockSolid {
 
     @Override
     public void onEntityFallOn(Entity entity, float fallDistance) {
-        int jumpBoost = entity.hasEffect(EffectType.JUMP_BOOST)? entity.getEffect(EffectType.JUMP_BOOST).getLevel() : 0;
+        int jumpBoost = entity.hasEffect(EffectType.JUMP_BOOST) ? entity.getEffect(EffectType.JUMP_BOOST).getLevel() : 0;
         float damage = (float) Math.floor(fallDistance - 3 - jumpBoost);
 
         damage *= 0.2F;
