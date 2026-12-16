@@ -3,7 +3,6 @@ import io.netty.bootstrap.ServerBootstrap;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelInitializer;
-import io.netty.channel.ChannelOption;
 import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.channel.nio.NioEventLoopGroup;
 import org.cloudburstmc.netty.channel.nethernet.NetherNetChannelFactory;
@@ -37,7 +36,6 @@ public final class NetherNetTransport implements AutoCloseable {
                 .setMaxConnectionsPerAddress(Math.max(8,maxPlayers*2)).build();
         ServerBootstrap bootstrap=new ServerBootstrap().group(boss,workers)
                 .channelFactory(NetherNetChannelFactory.server(signaling))
-                .option(ChannelOption.SO_REUSEADDR,true)
                 .childHandler(new ChannelInitializer<NetherNetChildChannel>() {
                     @Override protected void initChannel(NetherNetChildChannel ch) {
                         ch.pipeline().addLast("bedrock-ingress",new SimpleChannelInboundHandler<ByteBuf>() {
