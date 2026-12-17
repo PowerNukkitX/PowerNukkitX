@@ -976,6 +976,7 @@ public class LevelDBProvider implements LevelProvider {
             return;
         }
 
+        boolean saved = false;
         try (WriteBatch batch = storage.createBatch()) {
             WriteBatchHelper helper = new WriteBatchHelper();
             Map<IChunk, Long> biomeStateVersions = new ConcurrentHashMap<>();
@@ -1023,6 +1024,7 @@ public class LevelDBProvider implements LevelProvider {
             storage.writePendingActorDeletions(batch);
             storage.writeLevelChunkMetaDataDictionary(batch);
             storage.writeBatch(batch);
+            saved = true;
 
             for (var entry : biomeStateVersions.entrySet()) {
                 entry.getKey().getBiomeState().markStorageSaved(entry.getValue());
@@ -1037,6 +1039,12 @@ public class LevelDBProvider implements LevelProvider {
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        } finally {
+            if (!saved) {
+                for (IChunk chunk : changedChunks) {
+                    chunk.setChanged(true);
+                }
+            }
         }
     }
 
