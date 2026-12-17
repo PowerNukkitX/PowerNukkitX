@@ -117,6 +117,16 @@ public abstract class ItemSpear extends ItemTool {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A spear reaches as far as the vanilla {@code minecraft:piercing_weapon} of every spear tier.
+     */
+    @Override
+    public double getAttackReach(boolean creative) {
+        return creative ? 7.5 : 4.5;
+    }
+
     public float getJabDamage() {
         float damage = getAttackDamage();
 

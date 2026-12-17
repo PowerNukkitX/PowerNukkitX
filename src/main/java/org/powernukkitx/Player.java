@@ -247,6 +247,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     private static final byte PLAYER_FLAG_SLEEP = 0x2;
     private static final double CREATIVE_BLOCK_REACH = 13;
     private static final double SURVIVAL_BLOCK_REACH = 7;
+    // the client hits what it saw up to a ping ago, so the target may have moved away since
+    private static final double ATTACK_REACH_TOLERANCE = 1.0;
     private static final long POST_TELEPORT_GRACE_MS = 1000L;
     private static final int INITIAL_CHUNK_RADIUS = 4;
     private static final int MIN_CLIENT_REQUESTED_CHUNK_RADIUS = 5;
@@ -4135,6 +4137,25 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         double dot = dV.dot(new Vector2(this.x, this.z));
         double dot1 = dV.dot(new Vector2(pos.x, pos.z));
         return (dot1 - dot) >= -maxDiff;
+    }
+
+    /**
+     * Whether a melee hit with the item reaches the target: the distance from this player's eyes to the nearest
+     * point of the target's bounding box must be within {@link Item#getAttackReach(boolean)}, plus a block of
+     * slack for the target having moved since the client saw it.
+     *
+     * @param target the entity this player would attack
+     * @param item   the item this player attacks with
+     * @return whether the target is in reach
+     */
+    public boolean isInAttackReach(@NotNull Entity target, @NotNull Item item) {
+        AxisAlignedBB box = target.getBoundingBox();
+        double eyeY = this.y + this.getEyeHeight();
+        double dx = Math.max(0, Math.max(box.getMinX() - this.x, this.x - box.getMaxX()));
+        double dy = Math.max(0, Math.max(box.getMinY() - eyeY, eyeY - box.getMaxY()));
+        double dz = Math.max(0, Math.max(box.getMinZ() - this.z, this.z - box.getMaxZ()));
+        double reach = item.getAttackReach(this.isCreative()) + ATTACK_REACH_TOLERANCE;
+        return dx * dx + dy * dy + dz * dz <= reach * reach;
     }
 
     /**
