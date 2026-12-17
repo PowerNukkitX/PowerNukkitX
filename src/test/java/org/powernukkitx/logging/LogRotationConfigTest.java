@@ -7,6 +7,7 @@ import org.apache.logging.log4j.core.appender.rolling.DefaultRolloverStrategy;
 import org.apache.logging.log4j.core.appender.rolling.SizeBasedTriggeringPolicy;
 import org.apache.logging.log4j.core.appender.rolling.TriggeringPolicy;
 import org.apache.logging.log4j.core.appender.rolling.action.DeleteAction;
+import org.apache.logging.log4j.core.appender.rolling.action.IfFileName;
 import org.apache.logging.log4j.core.config.ConfigurationSource;
 import org.apache.logging.log4j.core.config.xml.XmlConfiguration;
 import org.junit.jupiter.api.AfterEach;
@@ -94,5 +95,24 @@ class LogRotationConfigTest {
         Assertions.assertEquals(5, ((DefaultRolloverStrategy) appender.getManager().getRolloverStrategy()).getMaxIndex());
         Assertions.assertTrue(appender.getFilePattern().startsWith(logDir.toString()),
                 "archives must be written next to server.log");
+    }
+
+    @Test
+    void retentionOnlyDeletesServerArchives() throws Exception {
+        System.setProperty("pnx.logs.dir", logDir.toString());
+        RollingRandomAccessFileAppender appender = loadFileAppender();
+
+        Assertions.assertEquals("server-%d{yyyy-MM-dd}-%i.log.gz", Path.of(appender.getFilePattern()).getFileName().toString());
+        DeleteAction delete = ((DefaultRolloverStrategy) appender.getManager().getRolloverStrategy()).getCustomActions().stream()
+                .filter(DeleteAction.class::isInstance)
+                .map(DeleteAction.class::cast)
+                .findFirst()
+                .orElseThrow();
+        IfFileName nameCondition = delete.getPathConditions().stream()
+                .filter(IfFileName.class::isInstance)
+                .map(IfFileName.class::cast)
+                .findFirst()
+                .orElseThrow();
+        Assertions.assertEquals("glob:server-*.log.gz", nameCondition.getSyntaxAndPattern());
     }
 }

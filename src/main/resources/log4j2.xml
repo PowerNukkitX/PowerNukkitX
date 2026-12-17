@@ -11,6 +11,7 @@
       -Dpnx.logs.maxTotalSize     PNX_LOGS_MAX_TOTAL_SIZE    5 GB     oldest archives are deleted once all archives together exceed this size
 
     Old archives are only deleted when a rollover happens (at startup, at midnight, or when server.log is full).
+    Only our own archives (server-*.log.gz) are deleted, other files in the log directory are left alone.
 -->
 <Configuration status="WARN">
     <Properties>
@@ -28,7 +29,7 @@
                 <RegexFilter regex=".*Reading file /sys/class/net/.*" onMatch="DENY" onMismatch="ACCEPT"/>
             </Filters>
         </TerminalConsole>
-        <RollingRandomAccessFile name="File" fileName="${logDir}/server.log" filePattern="${logDir}/%d{yyyy-MM-dd}-%i.log.gz">
+        <RollingRandomAccessFile name="File" fileName="${logDir}/server.log" filePattern="${logDir}/server-%d{yyyy-MM-dd}-%i.log.gz">
             <PatternLayout pattern="%d{yyy-MM-dd HH:mm:ss} [%t] %level - %msg%n"/>
             <Policies>
                 <TimeBasedTriggeringPolicy/>
@@ -37,7 +38,7 @@
             </Policies>
             <DefaultRolloverStrategy max="${maxFilesPerDay}">
                 <Delete basePath="${logDir}" maxDepth="1">
-                    <IfFileName glob="*.log.gz">
+                    <IfFileName glob="server-*.log.gz">
                         <IfAny>
                             <IfLastModified age="${retentionDays}d"/>
                             <IfAccumulatedFileSize exceeds="${maxTotalSize}"/>
