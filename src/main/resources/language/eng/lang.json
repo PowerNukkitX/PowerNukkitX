@@ -164,7 +164,7 @@
   "pnx.settings.network.queryplugins": "Whether the query protocol displays plugin information",
   "pnx.settings.network.compressionlevel": "Compression level of the compression algorithm used by the server",
   "pnx.settings.network.zlibprovider": "Zlib compression algorithm provider used by the server. 0 for Java's original algorithm\n 1 for single-threaded low memory usage algorithm\n 2 for multi-threaded caching algorithm\n 3 for hardware-accelerated algorithm",
-  "pnx.settings.network.snappy": "Whether the server uses Snappy compression (not recommended)",
+  "pnx.settings.network.compression": "Compression algorithm used for network packets. zlib, snappy (not recommended) or zstd",
   "pnx.settings.network.compressionbuffersize": "Buffer for server decompression",
   "pnx.settings.network.maxdecompresssize": "Maximum number of bytes the server can decompress",
   "pnx.settings.network.query": "Whether to enable query",

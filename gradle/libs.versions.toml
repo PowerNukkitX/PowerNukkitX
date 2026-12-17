@@ -2,7 +2,7 @@
 # https://docs.gradle.org/current/userguide/platforms.html#sub::toml-dependencies-format
 
 [versions]
-pnx-gamedata                                    = "r-26_u7-SNAPSHOT"
+pnx-gamedata                                    = "r-27_u0-SNAPSHOT"
 libdeflate-java                                 = "0.0.3.PNX-SNAPSHOT"
 fastreflection                                  = "1.0.3"
 com-github-oshi-oshi-core                       = "7.5.0"
@@ -34,6 +34,7 @@ org-openjdk-jmh-jmh-generator-annprocess        = "1.37"
 org-ow2-asm-asm                                 = "9.10.1"
 org-projectlombok-lombok                        = "1.18.46"
 org-xerial-snappy-snappy-java                   = "1.1.10.8"
+com-github-luben-zstd-jni                       = "1.5.7-6"
 org-yaml-snakeyaml                              = "2.6"
 commons-lang3                                   = "3.20.0"
 caffeine                                        = "3.2.4"
@@ -89,6 +90,7 @@ mockito              = { module = "org.mockito:mockito-junit-jupiter",          
 jmh-core             = { module = "org.openjdk.jmh:jmh-core",                       version.ref = "org-openjdk-jmh-jmh-core"                        }
 jmh-generator        = { module = "org.openjdk.jmh:jmh-generator-annprocess",       version.ref = "org-openjdk-jmh-jmh-generator-annprocess"        }
 snappy               = { module = "org.xerial.snappy:snappy-java",                  version.ref = "org-xerial-snappy-snappy-java"                   }
+zstd                 = { module = "com.github.luben:zstd-jni",                      version.ref = "com-github-luben-zstd-jni"                       }
 rng-simple           = { module = "org.apache.commons:commons-rng-simple",          version.ref = "commons-rng"                                     }
 rng-sampling         = { module = "org.apache.commons:commons-rng-sampling",        version.ref = "commons-rng"                                     }
 bedrock-connection   = { module = "org.powernukkitx.protocol:bedrock-connection",   version.ref = "bedrock-protocol"                                }
@@ -98,6 +100,6 @@ terminal        = ["jline-reader",      "jline-terminal",   "jline-terminaljni",
 test            = ["junit", "junit-jupiter-engine", "mockito", "jmh-core", "jmh-generator"              ]
 netty           = ["netty-epoll",      "netty-kqueue",     "netty-handler"                              ]
 nethernet       = ["netty-nethernet",  "netty-signalling", "netty-codec",  "netty-codec-http", "netty-codec-haproxy", "libdatachannel" ]
-compress        = ["snappy",            "lz4",              "libdeflate"                                ]
+compress        = ["snappy",            "lz4",              "libdeflate",           "zstd"              ]
 leveldb         = ["leveldb",           "leveldb-api"                                                   ]
 logging         = ["log4j-slf4j2-impl", "log4j-core"                                                    ]

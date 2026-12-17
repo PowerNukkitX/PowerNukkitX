@@ -117,7 +117,7 @@ public class ConfigUpdaterLegacy implements ConfigUpdater.Updater {
         LegacyServerSettings.NetworkSettings netOld = legacyNukkit.networkSettings();
         net.compressionLevel(netOld.compressionLevel())
                 .zlibProvider(netOld.zlibProvider())
-                .snappy(netOld.snappy())
+                .compression(netOld.snappy() ? "snappy" : "zlib")
                 .compressionBufferSize(netOld.compressionBufferSize())
                 .maxDecompressSize(netOld.maxDecompressSize())
                 .queryPlugins(baseOld.queryPlugins());

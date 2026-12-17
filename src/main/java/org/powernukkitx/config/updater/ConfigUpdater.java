@@ -11,7 +11,8 @@ public class ConfigUpdater {
             new ConfigUpdaterLegacy(),
             new ConfigUpdater_3_0_0(),
             new ConfigUpdater_3_0_1(),
-            new ConfigUpdater_3_0_2()
+            new ConfigUpdater_3_0_2(),
+            new ConfigUpdater_3_0_3()
     );
 
     public static boolean canUpdate(String version) {

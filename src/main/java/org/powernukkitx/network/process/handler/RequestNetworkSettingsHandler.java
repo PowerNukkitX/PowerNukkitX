@@ -1,7 +1,9 @@
 package org.powernukkitx.network.process.handler;
 
 import org.powernukkitx.Server;
+import org.powernukkitx.config.category.NetworkSettings;
 import org.powernukkitx.network.NetworkConstants;
+import org.powernukkitx.network.compression.ZstdCompression;
 import org.powernukkitx.network.process.PacketHandler;
 import org.powernukkitx.network.process.PlayerSessionHolder;
 import org.powernukkitx.network.process.SessionState;
@@ -11,6 +13,7 @@ import org.cloudburstmc.protocol.bedrock.data.DisconnectFailReason;
 import org.cloudburstmc.protocol.bedrock.data.EncodingSettings;
 import org.cloudburstmc.protocol.bedrock.data.PacketCompressionAlgorithm;
 import org.cloudburstmc.protocol.bedrock.data.PlayStatus;
+import org.cloudburstmc.protocol.bedrock.netty.codec.compression.SimpleCompressionStrategy;
 import org.cloudburstmc.protocol.bedrock.packet.NetworkSettingsPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RequestNetworkSettingsPacket;
 
@@ -50,14 +53,19 @@ public class RequestNetworkSettingsHandler implements PacketHandler<RequestNetwo
 
         holder.setState(SessionState.REQUESTED_NETWORK_SETTINGS);
 
-        final PacketCompressionAlgorithm algorithm = Server.getInstance().getSettings().networkSettings().snappy() ?
-                PacketCompressionAlgorithm.SNAPPY : PacketCompressionAlgorithm.ZLIB;
+        final NetworkSettings settings = server.getSettings().networkSettings();
+        final PacketCompressionAlgorithm algorithm = settings.resolvedCompression();
         final NetworkSettingsPacket networkSettingsPacket = new NetworkSettingsPacket();
         networkSettingsPacket.setCompressionThreshold(1);
         networkSettingsPacket.setCompressionAlgorithm(algorithm);
 
         session.sendPacketImmediately(networkSettingsPacket);
-        session.setCompression(algorithm);
+        if (algorithm == PacketCompressionAlgorithm.ZSTD) {
+            // the protocol library has no zstd codec of its own
+            session.getPeer().setCompression(new SimpleCompressionStrategy(new ZstdCompression(settings.compressionLevel())));
+        } else {
+            session.setCompression(algorithm);
+        }
 
         if (server.getSettings().debugSettings().disableEncodingLimits()) {
             session.getPeer().getCodecHelper().setEncodingSettings(EncodingSettings.UNLIMITED);
