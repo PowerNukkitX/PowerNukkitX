@@ -1569,17 +1569,11 @@ public class Level implements Metadatable, LiquidUpdateAccess {
     public void registerChunkLoader(ChunkLoader loader, int chunkX, int chunkZ, boolean autoLoad) {
         int hash = loader.getLoaderId();
         long index = Level.chunkHash(chunkX, chunkZ);
-        Map<Integer, ChunkLoader> loaders = this.chunkLoaders.get(index);
-        if (loaders == null) {
-            loaders = new ConcurrentHashMap<>();
-            this.chunkLoaders.put(index, loaders);
-        }
-        if (loaders.containsKey(hash)) {
-            return;
-        }
-
         synchronized (this.loaders) {
-            loaders.put(hash, loader);
+            Map<Integer, ChunkLoader> loaders = this.chunkLoaders.computeIfAbsent(index, i -> new ConcurrentHashMap<>());
+            if (loaders.putIfAbsent(hash, loader) != null) {
+                return;
+            }
             if (!this.loaders.containsKey(hash)) {
                 this.loaderCounter.put(hash, 1);
                 this.loaders.put(hash, loader);
@@ -1599,29 +1593,26 @@ public class Level implements Metadatable, LiquidUpdateAccess {
         int loaderId = loader.getLoaderId();
         long chunkHash = Level.chunkHash(chunkX, chunkZ);
 
-        Map<Integer, ChunkLoader> chunkLoadersIndex = this.chunkLoaders.get(chunkHash);
-        if (chunkLoadersIndex != null) {
-            ChunkLoader oldLoader = chunkLoadersIndex.remove(loaderId);
-            if (oldLoader != null) {
-                boolean becameEmpty = chunkLoadersIndex.isEmpty();
-                if (becameEmpty) {
-                    this.chunkLoaders.remove(chunkHash);
-                }
-
-                synchronized (this.loaders) {
-                    int count = this.loaderCounter.get(loaderId);
-                    if (--count <= 0) {
-                        this.loaderCounter.remove(loaderId);
-                        this.loaders.remove(loaderId);
-                    } else {
-                        this.loaderCounter.put(loaderId, count);
-                    }
-                }
-                return becameEmpty ? this.unloadChunkRequest(chunkX, chunkZ, isSafeUnload) : true;
+        boolean becameEmpty;
+        synchronized (this.loaders) {
+            Map<Integer, ChunkLoader> chunkLoadersIndex = this.chunkLoaders.get(chunkHash);
+            if (chunkLoadersIndex == null || chunkLoadersIndex.remove(loaderId) == null) {
+                return false;
             }
-            return false;
+            becameEmpty = chunkLoadersIndex.isEmpty();
+            if (becameEmpty) {
+                this.chunkLoaders.remove(chunkHash);
+            }
+
+            int count = this.loaderCounter.get(loaderId) - 1;
+            if (count <= 0) {
+                this.loaderCounter.remove(loaderId);
+                this.loaders.remove(loaderId);
+            } else {
+                this.loaderCounter.put(loaderId, count);
+            }
         }
-        return false;
+        return !becameEmpty || this.unloadChunkRequest(chunkX, chunkZ, isSafeUnload);
     }
 
     public boolean unregisterChunkLoader(ChunkLoader loader, int chunkX, int chunkZ) {
