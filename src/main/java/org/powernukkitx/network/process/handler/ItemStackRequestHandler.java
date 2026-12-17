@@ -83,7 +83,7 @@ public class ItemStackRequestHandler implements PacketHandler<ItemStackRequestPa
         handleRequests(packet, player);
     }
 
-    private void handleRequests(ItemStackRequestPacket packet, Player player) {
+    void handleRequests(ItemStackRequestPacket packet, Player player) {
         List<ItemStackResponseInfo> responses = new ObjectArrayList<>();
 
         for (var request : packet.getRequests()) {

@@ -23,7 +23,6 @@ import org.powernukkitx.inventory.PlayerCursorInventory;
 import org.powernukkitx.item.Item;
 import org.powernukkitx.plugin.PluginManager;
 
-import java.lang.reflect.Method;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -103,13 +102,10 @@ class ItemStackRequestHandlerTest {
         assertTrue(response.getResponses().getFirst().getContainers().isEmpty());
     }
 
-    private ItemStackResponsePacket handle(ItemStackRequestPacket packet) throws Exception {
-        Method method = ItemStackRequestHandler.class.getDeclaredMethod(
-                "handleRequests", ItemStackRequestPacket.class, Player.class);
-        method.setAccessible(true);
+    private ItemStackResponsePacket handle(ItemStackRequestPacket packet) {
         try (MockedStatic<Server> mocked = mockStatic(Server.class)) {
             mocked.when(Server::getInstance).thenReturn(server);
-            assertDoesNotThrow(() -> method.invoke(new ItemStackRequestHandler(), packet, player));
+            assertDoesNotThrow(() -> new ItemStackRequestHandler().handleRequests(packet, player));
         }
         ArgumentCaptor<ItemStackResponsePacket> response = ArgumentCaptor.forClass(ItemStackResponsePacket.class);
         verify(player).sendPacket(response.capture());
