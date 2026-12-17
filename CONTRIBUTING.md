@@ -76,6 +76,7 @@ We don't pre-assign issues. Pick one and open a PR. For anything large or archit
 - **New dependencies need justification.** Open an issue before adding one.
 - Add **unit tests** for logic that can be tested headlessly (`src/test/java`).
 - If the change is performance-sensitive, include **benchmark numbers or profiling notes** in the PR.
+- **TODOs say what is missing and where it is tracked.** Write `// TODO(#1234): let wither skulls and ghast fireballs prime TNT`, not `// TODO` or `// TODO: fix`. Link an issue when one exists; without one, describe the missing behaviour precisely enough that someone else can pick it up. Remove the TODO in the same PR that resolves it, and delete TODOs that no longer apply instead of leaving them behind.
 - **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org/): `fix: prevent crash when chunk loads before world init`, `feat: add /debug genrate command`, `chore(deps): bump netty`.
 
 ---
