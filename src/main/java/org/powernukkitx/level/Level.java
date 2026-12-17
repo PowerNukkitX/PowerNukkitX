@@ -2745,7 +2745,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             final UpdateSubChunkBlocksPacket packet = new UpdateSubChunkBlocksPacket();
             packet.setSubChunkBlockPosition(Vector3i.from(chunkX << 4, subChunkEntry.getIntKey() << 4, chunkZ << 4));
 
-            Vector3 singlePosition = null;
+            int singleX = 0, singleY = 0, singleZ = 0;
             int singleLayer = 0;
             int validChanges = 0;
 
@@ -2753,16 +2753,22 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             for (int i = 0, size = subChunkHashes.size(); i < size; i++) {
                 int blockHash = subChunkHashes.getInt(i);
                 int layer = (blockHash >>> 24) & 0x7f;
-                Vector3 position = getBlockXYZ(chunkIndex, blockHash, this);
-                int runtimeId = getBlockRuntimeId(position.getFloorX(), position.getFloorY(), position.getFloorZ(), layer);
+                // Same decoding as getBlockXYZ(long, int, Level), without allocating a Vector3
+                int hi = (byte) (blockHash >>> 16);
+                int x = (hi & 0xF) + (chunkX << 4);
+                int y = ensureY((short) blockHash - 64);
+                int z = ((hi >> 4) & 0xF) + (chunkZ << 4);
+                int runtimeId = getBlockRuntimeId(x, y, z, layer);
                 if (runtimeId == Integer.MIN_VALUE) continue;
 
                 validChanges++;
-                singlePosition = position;
+                singleX = x;
+                singleY = y;
+                singleZ = z;
                 singleLayer = layer;
 
                 BlockChangeEntry blockChange = new BlockChangeEntry(
-                                                        Vector3i.from(position.getFloorX(), position.getFloorY(), position.getFloorZ()),
+                                                        Vector3i.from(x, y, z),
                                                         new RuntimeBlockDefinition(runtimeId), 3, -1, ActorBlockSyncMessageId.NONE);
 
                 if (layer == 1) {
@@ -2775,7 +2781,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             if (validChanges == 0) continue;
 
             if (validChanges == 1) {
-                this.sendBlocks(target, new Vector3[]{singlePosition}, UpdateBlockPacket.FLAG_ALL, singleLayer);
+                this.sendBlocks(target, new Vector3[]{new Vector3(singleX, singleY, singleZ)}, UpdateBlockPacket.FLAG_ALL, singleLayer);
                 continue;
             }
 
