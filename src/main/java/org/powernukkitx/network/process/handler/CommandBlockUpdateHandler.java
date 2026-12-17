@@ -26,7 +26,11 @@ public class CommandBlockUpdateHandler implements PacketHandler<CommandBlockUpda
     @Override
     public void handle(CommandBlockUpdatePacket packet, PlayerSessionHolder holder, Server server) {
         final PlayerHandle playerHandle = holder.getPlayerHandle();
-        if (playerHandle == null || playerHandle.player == null || !playerHandle.player.spawned || !playerHandle.player.isAlive()) {
+        if (playerHandle == null || playerHandle.player == null) {
+            log.debug("Command block update from {} before the player was created", holder.getSession().getSocketAddress());
+            return;
+        }
+        if (!playerHandle.player.spawned || !playerHandle.player.isAlive()) {
             log.debug("Player {} tried to update a command block while not spawned or dead", playerHandle.getUsername());
             return;
         }

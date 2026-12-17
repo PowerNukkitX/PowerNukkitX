@@ -23,7 +23,8 @@ public class ClientCacheBlobStatusHandler implements PacketHandler<ClientCacheBl
     /**
      * Upper bound on the number of blobs re-sent for one status packet. The client may report up to
      * 1536 misses, and a client that keeps reporting the same IDs makes the server resend the same
-     * subchunk payloads indefinitely, so only the first misses of a packet are served.
+     * subchunk payloads indefinitely, so only the first misses of a packet are served. The others are still
+     * acknowledged, otherwise their transfers would never drain and chunk sending would stall.
      */
     private static final int MAX_MISSING_BLOBS_PER_PACKET = 128;
 
@@ -38,11 +39,17 @@ public class ClientCacheBlobStatusHandler implements PacketHandler<ClientCacheBl
         }
 
         final LongOpenHashSet handledIds = new LongOpenHashSet();
-        for (int i = 0; i < packet.getMissingIds().size() && handledIds.size() < MAX_MISSING_BLOBS_PER_PACKET; i++) {
+        int served = 0;
+        for (int i = 0; i < packet.getMissingIds().size(); i++) {
             final long id = packet.getMissingIds().getLong(i);
             if (!handledIds.add(id)) {
                 continue;
             }
+            if (served >= MAX_MISSING_BLOBS_PER_PACKET) {
+                ClientBlobCacheManager.acknowledge(holder.getSession(), id);
+                continue;
+            }
+            served++;
 
             final byte[] blob = ClientBlobCacheManager.get(holder.getSession(), id);
             ClientBlobCacheManager.acknowledge(holder.getSession(), id);
