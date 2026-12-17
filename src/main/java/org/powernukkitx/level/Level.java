@@ -5743,8 +5743,13 @@ public class Level implements Metadatable, LiquidUpdateAccess {
      * {@link #getNearbyEntities(AxisAlignedBB, Entity, boolean)} returns, without building a result array.
      * Use it on hot paths such as AI sensors that only need to pick one entity or count them.
      * <p>
-     * Must be called from the thread that ticks this level. Entities added or removed by {@code action}
-     * during the walk may or may not be visited. The visit order is unspecified.
+     * With {@code loadChunks = false} it only reads chunks that are already loaded, so it is safe from the
+     * thread that ticks this level and from the parallel AI sensor phase ({@code asyncPrepare}). With
+     * {@code loadChunks = true} it may load chunks, so it must only be called from the thread that ticks this
+     * level, never from sensors.
+     * <p>
+     * Entities added or removed by {@code action} during the walk may or may not be visited. An entity that
+     * moves to another chunk during the walk can be visited twice, or missed. The visit order is unspecified.
      *
      * @param bb         the box to search; entities only touching it on a face are not visited
      * @param exclude    an entity to skip, usually the one asking, or {@code null} to skip none
