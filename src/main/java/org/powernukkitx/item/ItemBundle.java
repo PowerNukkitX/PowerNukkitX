@@ -14,6 +14,7 @@ import org.powernukkitx.utils.ItemHelper;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerEnumName;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
 import org.cloudburstmc.protocol.bedrock.data.inventory.FullContainerName;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.InventorySlotPacket;
 
 import lombok.Getter;
@@ -48,7 +49,11 @@ public class ItemBundle extends Item implements INBT, InventoryHolder {
         }
     }
 
+    /**
+     * @return the bundle ID, assigned for this server run on first use
+     */
     public int getBundleId() {
+        getInventory();
         return getNbt().getInt("bundle_id");
     }
 
@@ -67,6 +72,18 @@ public class ItemBundle extends Item implements INBT, InventoryHolder {
         }
         if(inventory.getHolder() != this) inventory.setHolder(this);
         return inventory;
+    }
+
+    @Override
+    public ItemData toNetwork() {
+        getInventory();
+        return super.toNetwork();
+    }
+
+    @Override
+    public ItemBundle clone() {
+        getInventory();
+        return (ItemBundle) super.clone();
     }
 
     public void saveNBT() {
