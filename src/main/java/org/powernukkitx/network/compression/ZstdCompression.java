@@ -18,7 +18,7 @@ import java.util.zip.DataFormatException;
  * safe to share between channels.
  *
  * @author xRookieFight
- * @since 3.0.8
+ * @since 17/12/2026
  */
 public class ZstdCompression implements BatchCompression {
 
