@@ -9,6 +9,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -19,6 +20,7 @@ public class InventorySlice implements Inventory {
     private int endSlot;
     private Map<Integer, ContainerEnumName> slotTypeMap;
     private BiMap<Integer, Integer> networkSlotMap;
+    private final Map<InventoryListener, InventoryListener> listenerWrappers = new IdentityHashMap<>();
 
     public InventorySlice(@NotNull Inventory rawInv, int startSlot, int endSlot) {
         this.rawInv = rawInv;
@@ -358,12 +360,22 @@ public class InventorySlice implements Inventory {
 
     @Override
     public void addListener(InventoryListener listener) {
-        rawInv.addListener(((inventory, oldItem, slot) -> listener.onInventoryChanged(this, oldItem, slot - startSlot)));
+        InventoryListener wrapper = ((inventory, oldItem, slot) -> {
+            if (slot >= startSlot && slot < endSlot) {
+                listener.onInventoryChanged(this, oldItem, slot - startSlot);
+            }
+        });
+        if (listenerWrappers.putIfAbsent(listener, wrapper) == null) {
+            rawInv.addListener(wrapper);
+        }
     }
 
 
     @Override
     public void removeListener(InventoryListener listener) {
-        rawInv.removeListener(((inventory, oldItem, slot) -> listener.onInventoryChanged(this, oldItem, slot - startSlot)));
+        InventoryListener wrapper = listenerWrappers.remove(listener);
+        if (wrapper != null) {
+            rawInv.removeListener(wrapper);
+        }
     }
 }
