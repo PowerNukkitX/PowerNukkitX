@@ -190,6 +190,21 @@ class SetupWizardFlowTest {
     }
 
     @Test
+    void dashClearsTheOperatorsFromTheRecap() {
+        var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "Admin1", "", "", "", "", "",
+                "5", "-", "");
+        WizardConfig config = run(console, null, null);
+        assertTrue(config.getOperators().isEmpty());
+    }
+
+    @Test
+    void acceptLicenseBeforeRunDoesNotNeedALanguage() {
+        try (SetupWizard wizard = new SetupWizard(new ScriptedWizardConsole(), environment(true, true))) {
+            assertTrue(wizard.acceptLicense(true));
+        }
+    }
+
+    @Test
     void disablingTheWhitelistFromTheRecapClearsItsNames() {
         var console = new ScriptedWizardConsole("", "y", "n", "", "", "", "", "", "y", "A, B", "", "", "", "",
                 "6", "n", "");

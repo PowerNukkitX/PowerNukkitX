@@ -35,6 +35,7 @@
   "pnx.setupWizard.operators.example": "Example: Admin1, Admin2",
   "pnx.setupWizard.operators.added": "Operators: {%0}",
   "pnx.setupWizard.operators.none": "No operators added.",
+  "pnx.setupWizard.names.clear": "Leave it empty to keep the current list, or type - to clear it.",
   "pnx.setupWizard.maxPlayers.invalid.positive": "Invalid number. Please enter a positive number.",
   "pnx.setupWizard.maxPlayers.invalid": "Invalid number. Please enter a valid number.",
   "pnx.setupWizard.maxPlayers.set": "Maximum players: {%0}",

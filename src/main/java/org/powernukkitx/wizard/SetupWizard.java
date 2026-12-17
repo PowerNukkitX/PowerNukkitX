@@ -18,7 +18,7 @@ import java.util.*;
  * First-run setup wizard for PowerNukkitX.
  * <p>
  * The flow is: language selection, license acceptance, then an offer to skip. When the user does not skip,
- * seven questions are asked in turn and a recap lists every answer; entering the number of a setting in the
+ * ten questions are asked in turn and a recap lists every answer; entering the number of a setting in the
  * recap asks that question again. When no person can answer (no console, CI), nothing is read and the
  * defaults are used.
  * <p>
@@ -263,6 +263,10 @@ public class SetupWizard implements AutoCloseable {
      * @return true if license accepted, false otherwise
      */
     public boolean acceptLicense(boolean forceAccept) {
+        if (baseLang == null) {
+            // Called directly instead of through run(), before a language was picked
+            baseLang = environment.langLoader().apply("eng");
+        }
         if (forceAccept) {
             console.println("");
             console.println(baseLang.tr("pnx.setupWizard.license.autoAccepted"));
@@ -456,6 +460,7 @@ public class SetupWizard implements AutoCloseable {
     private void askOperators() {
         prompt(baseLang.tr("pnx.setupWizard.operators.enter"));
         notice(baseLang.tr("pnx.setupWizard.operators.example"));
+        notice(baseLang.tr("pnx.setupWizard.names.clear"));
         console.flush();
         wizardConfig.setOperators(askNames("pnx.setupWizard.operators.label", wizardConfig.getOperators()));
     }
@@ -484,6 +489,7 @@ public class SetupWizard implements AutoCloseable {
         console.println("");
         prompt(baseLang.tr("pnx.setupWizard.whitelist.enter"));
         notice(baseLang.tr("pnx.setupWizard.whitelist.example"));
+        notice(baseLang.tr("pnx.setupWizard.names.clear"));
         console.flush();
         wizardConfig.setWhitelistedPlayers(askNames("pnx.setupWizard.whitelist.players.label", wizardConfig.getWhitelistedPlayers()));
     }
@@ -818,6 +824,9 @@ public class SetupWizard implements AutoCloseable {
         String input = readAnswer(promptText(SetupWizardSupport.formatValuePrompt(baseLang.tr(labelKey), namesOrNone(current))));
         if (input == null) {
             return current;
+        }
+        if (input.trim().equals("-")) {
+            return new ArrayList<>();
         }
         List<String> names = SetupWizardSupport.parseCommaSeparatedNames(input);
         return names.isEmpty() ? current : names;

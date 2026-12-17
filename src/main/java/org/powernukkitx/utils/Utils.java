@@ -715,14 +715,14 @@ public class Utils {
      * This is a blocking network request: the connection attempt and the wait for the response are each
      * limited to 3 seconds. Do not call it from a tick or network thread.
      *
-     * @return the address as text, or {@code "unknown"} if the request fails, times out or returns an empty
-     * body; never null, and no exception is thrown
+     * @return the address as text, or {@code "unknown"} if the request fails, times out, answers with a status
+     * other than 200 or returns an empty body; never null, and no exception is thrown
      */
     public static String getExternalIP() {
-        try {
-            HttpClient client = HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofSeconds(3))
-                    .build();
+        // HttpClient is AutoCloseable since Java 21: closing it stops its selector thread right away
+        try (HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(3))
+                .build()) {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(new URI("https://api.ipify.org"))
                     .timeout(Duration.ofSeconds(3))
@@ -730,6 +730,9 @@ public class Utils {
                     .build();
 
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                return "unknown";
+            }
             String ip = response.body().trim();
             return ip.isEmpty() ? "unknown" : ip;
         } catch (Exception e) {

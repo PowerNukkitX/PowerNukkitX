@@ -439,9 +439,11 @@ public class Server {
         }
 
         File config = new File(this.dataPath + "pnx.yml");
+        // Read before ConfigManager.create, whose saveDefaults() writes pnx.yml when it is missing
+        boolean isNewConfig = !config.exists();
         String chooseLanguage;
 
-        if (!config.exists()) {
+        if (isNewConfig) {
             // Config doesn't exist - use wizard config if provided, otherwise use
             // predefined or default
             if (wizardConfig != null) {
@@ -469,7 +471,7 @@ public class Server {
             it.load(true);
         });
 
-        if (wizardConfig != null && !config.exists()) {
+        if (wizardConfig != null && isNewConfig) {
             this.settings.baseSettings().language(wizardConfig.getLanguage());
             this.settings.baseSettings().motd(wizardConfig.getMotd());
             this.settings.baseSettings().port(wizardConfig.getPort());
@@ -597,7 +599,7 @@ public class Server {
         this.operators = new Config(this.dataPath + "ops.txt", Config.ENUM);
         this.whitelist = new Config(this.dataPath + "white-list.txt", Config.ENUM);
 
-        if (wizardConfig != null && !config.exists()) {
+        if (wizardConfig != null && isNewConfig) {
             for (String player : wizardConfig.getWhitelistedPlayers()) {
                 this.whitelist.set(player, true);
             }
