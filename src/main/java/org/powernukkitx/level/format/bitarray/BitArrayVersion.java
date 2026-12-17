@@ -26,24 +26,27 @@ public enum BitArrayVersion {
     public final int maxEntryValue;
     public final BitArrayVersion next;
     /**
-     * {@code floor(2^32 / entriesPerWord) + 1}: {@code (index * this) >> 32} equals {@code index / entriesPerWord}
-     * for every index below {@code 2^32 / entriesPerWord}, and stays negative for negative indices.
+     * {@code ceil(2^reciprocalShift / entriesPerWord)} with {@code reciprocalShift = 31 + ceil(log2(entriesPerWord))}:
+     * {@code (index * this) >> reciprocalShift} equals {@code index / entriesPerWord} for every non-negative int,
+     * and stays negative for negative indices.
      */
     final long entriesPerWordReciprocal;
+    final int reciprocalShift;
 
     BitArrayVersion(int bits, int entriesPerWord, BitArrayVersion next) {
         this.bits = (byte) bits;
         this.entriesPerWord = (byte) entriesPerWord;
         this.maxEntryValue = (1 << this.bits) - 1;
         this.next = next;
-        this.entriesPerWordReciprocal = entriesPerWord == 0 ? 0 : (1L << 32) / entriesPerWord + 1;
+        this.reciprocalShift = entriesPerWord == 0 ? 0 : 31 + Integer.SIZE - Integer.numberOfLeadingZeros(entriesPerWord - 1);
+        this.entriesPerWordReciprocal = entriesPerWord == 0 ? 0 : Math.ceilDiv(1L << this.reciprocalShift, entriesPerWord);
     }
 
     /**
      * Returns {@code index / entriesPerWord} without a hardware division.
      */
     int wordIndex(int index) {
-        return (int) (index * this.entriesPerWordReciprocal >> 32);
+        return (int) (index * this.entriesPerWordReciprocal >> this.reciprocalShift);
     }
 
     public static BitArrayVersion get(int version, boolean read) {

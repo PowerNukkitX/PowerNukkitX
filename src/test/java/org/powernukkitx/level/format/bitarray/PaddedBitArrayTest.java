@@ -15,10 +15,11 @@ public class PaddedBitArrayTest {
     @EnumSource(value = BitArrayVersion.class, names = "V0", mode = EnumSource.Mode.EXCLUDE)
     void wordIndexMatchesDivision(BitArrayVersion version) {
         for (int index = 0; index < 1 << 22; index++) {
-            Assertions.assertEquals(index / version.entriesPerWord, version.wordIndex(index), "index " + index);
+            assertWordIndex(version, index);
         }
-        int lastExact = (int) Math.min(Integer.MAX_VALUE, ((1L << 32) - 1) / version.entriesPerWord);
-        Assertions.assertEquals(lastExact / version.entriesPerWord, version.wordIndex(lastExact));
+        for (int index = Integer.MAX_VALUE; index > Integer.MAX_VALUE - (1 << 16); index--) {
+            assertWordIndex(version, index);
+        }
         Assertions.assertTrue(version.wordIndex(-1) < 0);
     }
 
@@ -37,5 +38,9 @@ public class PaddedBitArrayTest {
             Assertions.assertEquals(expected[i], array.get(i), "index " + i);
         }
         Assertions.assertThrows(ArrayIndexOutOfBoundsException.class, () -> array.get(-1));
+    }
+
+    private static void assertWordIndex(BitArrayVersion version, int index) {
+        Assertions.assertEquals(index / version.entriesPerWord, version.wordIndex(index), () -> "index " + index);
     }
 }

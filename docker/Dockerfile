@@ -41,11 +41,10 @@ RUN mkdir /data /home/minecraft /tmp/aot-train && chown minecraft:minecraft /app
 # User and group to run as
 USER minecraft:minecraft
 
-# JVM flags shared by the AOT training run and the server; the AOT cache is only used when they match
-ENV JDK_JAVA_OPTIONS="-Dfile.encoding=UTF-8 -Djansi.passthrough=true -Dterminal.ansi=true -XX:+UseG1GC -XX:MaxGCPauseMillis=50 -XX:MaxRAMPercentage=75 -XX:+UseCompactObjectHeaders -XX:+UseStringDeduplication --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow"
-
+# The AOT cache is only used when the server starts with the same JVM flags as this training run
 WORKDIR /tmp/aot-train
-RUN java -XX:AOTCacheOutput=/app/powernukkitx.aot -cp /app/powernukkitx.jar org.powernukkitx.PowerNukkitX --aot-train \
+RUN java -Dfile.encoding=UTF-8 -Djansi.passthrough=true -Dterminal.ansi=true -XX:+UseG1GC -XX:MaxGCPauseMillis=50 -XX:MaxRAMPercentage=75 -XX:+UseCompactObjectHeaders -XX:+UseStringDeduplication --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow \
+        -XX:AOTCacheOutput=/app/powernukkitx.aot -cp /app/powernukkitx.jar org.powernukkitx.PowerNukkitX --aot-train \
     && rm -rf /tmp/aot-train
 
 # Volumes:
@@ -58,4 +57,4 @@ WORKDIR /data
 
 # Run app
 ENTRYPOINT ["java"]
-CMD [ "-XX:AOTCache=/app/powernukkitx.aot", "-cp","/app/powernukkitx.jar:./libs/*", "org.powernukkitx.PowerNukkitX", "--skip-setup", "--accept-license", "--language", "eng" ]
+CMD [ "-Dfile.encoding=UTF-8", "-Djansi.passthrough=true", "-Dterminal.ansi=true", "-XX:+UseG1GC", "-XX:MaxGCPauseMillis=50", "-XX:MaxRAMPercentage=75", "-XX:+UseCompactObjectHeaders", "-XX:+UseStringDeduplication", "--add-opens=java.base/java.lang=ALL-UNNAMED", "--add-opens=java.base/java.io=ALL-UNNAMED", "--add-opens=java.base/java.net=ALL-UNNAMED", "--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow", "-XX:AOTCache=/app/powernukkitx.aot", "-cp","/app/powernukkitx.jar:./libs/*", "org.powernukkitx.PowerNukkitX", "--skip-setup", "--accept-license", "--language", "eng" ]

@@ -56,6 +56,12 @@ public class ChunkSectionCodecBenchmark {
         readTarget = new Palette<>(0);
     }
 
+    @TearDown
+    public void tearDown() {
+        writeBuffer.release();
+        encodedPalette.release();
+    }
+
     @Benchmark
     public byte[] lightExpand() {
         light.copyBlockLightTo(expandedLight);

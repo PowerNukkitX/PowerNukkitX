@@ -245,13 +245,17 @@ public class Palette<V> {
     }
 
     /**
-     * Fills {@code words} with little-endian ints read in one bulk copy.
+     * Fills {@code words} with little-endian ints, in one bulk copy where the buffer exposes a single NIO view.
      */
     protected static void readWordsLE(ByteBuf byteBuf, int[] words) {
         final int length = words.length * Integer.BYTES;
         final int readerIndex = byteBuf.readerIndex();
-        byteBuf.nioBuffer(readerIndex, length).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer().get(words);
-        byteBuf.readerIndex(readerIndex + length);
+        byteBuf.skipBytes(length);
+        if (byteBuf.nioBufferCount() == 1) {
+            byteBuf.nioBuffer(readerIndex, length).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer().get(words);
+        } else {
+            for (int i = 0; i < words.length; i++) words[i] = byteBuf.getIntLE(readerIndex + i * Integer.BYTES);
+        }
     }
 
     protected void writeWords(ByteBuf byteBuf, RuntimeDataSerializer<V> serializer) {
