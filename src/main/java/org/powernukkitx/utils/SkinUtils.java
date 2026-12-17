@@ -19,8 +19,6 @@ public class SkinUtils {
 
     /** Largest accepted skin or cape dimension in pixels. */
     public static final int MAX_SKIN_DIMENSION = 256;
-    /** Largest accepted raw image buffer: {@link #MAX_SKIN_DIMENSION} squared, four bytes per pixel. */
-    public static final int MAX_SKIN_IMAGE_BYTES = MAX_SKIN_DIMENSION * MAX_SKIN_DIMENSION * 4;
 
     public SerializedImage getImage(JsonObject token, String name) {
         if (token.has(name + "Data")) {
@@ -65,8 +63,17 @@ public class SkinUtils {
         }
         SkinImage image = skin.getImageData();
         SkinImage cape = skin.getCapeImageData();
-        return validSkinImage(image.getWidth(), image.getHeight(), image.getImageBytes()) &&
-                (cape == null || validCapeImage(cape.getWidth(), cape.getHeight(), cape.getImageBytes()));
+        if (!validSkinImage(image.getWidth(), image.getHeight(), image.getImageBytes()) ||
+                (cape != null && !validCapeImage(cape.getWidth(), cape.getHeight(), cape.getImageBytes()))) {
+            return false;
+        }
+        for (var animation : skin.getAnimatedImageData()) {
+            SkinImage animationImage = animation.getSkinImage();
+            if (animationImage == null || !validImage(animationImage.getWidth(), animationImage.getHeight(), animationImage.getImageBytes())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private boolean validSkinImage(int width, int height, byte[] bytes) {
@@ -87,6 +94,14 @@ public class SkinUtils {
     public boolean isValid(Skin skin) {
         ImageData image = skin.getSkinData();
         ImageData cape = skin.getCapeData();
+        if (skin.getAnimations() != null) {
+            for (var animation : skin.getAnimations()) {
+                ImageData animationImage = animation.getImage();
+                if (animationImage == null || !validImage(animationImage.getWidth(), animationImage.getHeight(), animationImage.getImage())) {
+                    return false;
+                }
+            }
+        }
         return skin.getSkinId() != null && !skin.getSkinId().trim().isEmpty() && skin.getSkinId().length() < 100 &&
                 image != null && validSkinImage(image.getWidth(), image.getHeight(), image.getImage()) &&
                 (cape == null || validCapeImage(cape.getWidth(), cape.getHeight(), cape.getImage())) &&
