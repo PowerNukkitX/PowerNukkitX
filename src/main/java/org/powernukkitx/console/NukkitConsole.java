@@ -91,24 +91,22 @@ public class NukkitConsole extends SimpleTerminalConsole {
      * @param executingCommands {@code true} to execute console input as commands
      */
     public void setExecutingCommands(boolean executingCommands) {
-        String[] pending;
         synchronized (consoleQueue) {
             if (this.executingCommands == executingCommands) {
                 return;
             }
+            if (executingCommands) {
+                // Still holding the lock, so a line typed now waits in runCommand and cannot overtake the backlog
+                String command;
+                while ((command = consoleQueue.poll()) != null) {
+                    try {
+                        dispatchCommand(command);
+                    } catch (Exception e) {
+                        log.error("Failed to run queued console command {}", command, e);
+                    }
+                }
+            }
             this.executingCommands = executingCommands;
-            if (!executingCommands) {
-                return;
-            }
-            pending = consoleQueue.toArray(String[]::new);
-            consoleQueue.clear();
-        }
-        for (String command : pending) {
-            try {
-                dispatchCommand(command);
-            } catch (Exception e) {
-                log.error("Failed to run queued console command {}", command, e);
-            }
         }
     }
 }

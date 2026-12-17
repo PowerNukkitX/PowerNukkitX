@@ -491,15 +491,17 @@ public class Network implements NetworkInterface, SignalingService {
     }
 
     public void resetStatistics() {
+        List<NetworkIF> networkInterfaces = this.getHardWareNetworkInterfaces();
+        if (networkInterfaces == null) {
+            // Still loading: a (0, 0) sample would make the next rate the host's whole byte count since boot
+            return;
+        }
         long upload = 0;
         long download = 0;
-        List<NetworkIF> networkInterfaces = this.getHardWareNetworkInterfaces();
-        if (networkInterfaces != null) {
-            for (var networkIF : networkInterfaces) {
-                networkIF.updateAttributes();
-                upload += networkIF.getBytesSent();
-                download += networkIF.getBytesRecv();
-            }
+        for (var networkIF : networkInterfaces) {
+            networkIF.updateAttributes();
+            upload += networkIF.getBytesSent();
+            download += networkIF.getBytesRecv();
         }
         this.netWorkStatistics = this.netWorkStatistics.next(new NetWorkStatisticData(upload, download, System.nanoTime()));
     }

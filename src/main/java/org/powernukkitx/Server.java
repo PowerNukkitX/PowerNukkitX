@@ -2037,7 +2037,6 @@ public class Server {
         if (!player.isConnected()) {
             this.removeOnlinePlayer(player);
             this.players.remove(socketAddress);
-            this.uniquePlayers.remove(player.getUniqueId());
 
             return;
         }
@@ -2285,6 +2284,9 @@ public class Server {
     /**
      * Get all unique player UUIDs that have connected to the server during the
      * current uptime.
+     * <p>
+     * A UUID is added once the player is connected and is never removed until the server restarts, so the
+     * set grows with the number of different players seen during this uptime.
      *
      * @return Set of UUIDs
      */
