@@ -9,14 +9,16 @@ import org.powernukkitx.Server;
 import org.powernukkitx.plugin.Plugin;
 import org.powernukkitx.plugin.PluginManager;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadInfo;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
@@ -29,8 +31,8 @@ import java.util.regex.Pattern;
  * so the user can attach one file to a bug report instead of copying console output.
  * <p>
  * The report contains the server and Java versions, the operating system, memory usage, the loaded plugins,
- * {@code server.properties} with sensitive values masked, the throwable or thread dump that caused it and the
- * last lines of {@code logs/server.log}. Every section is collected independently: a failure in one of them is
+ * {@code pnx.yml} (and a leftover {@code server.properties}, if any) with sensitive values masked, the throwable or
+ * thread dump that caused it and the last lines of {@code server.log}. Every section is collected independently: a failure in one of them is
  * written into the report instead of aborting it.
  * <p>
  * Safe to call from any thread. Writing never throws; a failure is logged and {@code null} is returned.
@@ -39,6 +41,8 @@ import java.util.regex.Pattern;
 public final class CrashReport {
     static final String DIRECTORY = "crash-reports";
     static final int LOG_TAIL_LINES = 100;
+    /** Only this much of the end of server.log is read, so a huge log is never loaded while the server is dying. */
+    static final int LOG_TAIL_BYTES = 64 * 1024;
     static final String MASK = "<hidden>";
 
     private static final Pattern SENSITIVE_KEY = Pattern.compile("(?i).*(pass|secret|token|key|webhook).*");
@@ -57,20 +61,27 @@ public final class CrashReport {
      * @return the written file, or {@code null} if it could not be written
      */
     public static @Nullable Path write(@NotNull Path dataPath, @NotNull String reason, @Nullable Throwable cause, @Nullable String threadDump) {
-        LocalDateTime now = LocalDateTime.now();
-        String content = build(dataPath, reason, cause, threadDump, now);
+        // Everything is inside the try: this runs on the watchdog thread too, which must survive to shut the server down
         try {
+            LocalDateTime now = LocalDateTime.now();
+            String content = build(dataPath, reason, cause, threadDump, now);
             Path directory = dataPath.resolve(DIRECTORY);
             Files.createDirectories(directory);
-            Path file = directory.resolve("crash-" + FILE_TIME.format(now) + ".txt");
-            for (int i = 1; Files.exists(file); i++) {
-                file = directory.resolve("crash-" + FILE_TIME.format(now) + "-" + i + ".txt");
+            String baseName = "crash-" + FILE_TIME.format(now);
+            Path file = directory.resolve(baseName + ".txt");
+            // CREATE_NEW so two reports written in the same second never truncate each other
+            for (int i = 1; ; i++) {
+                try {
+                    Files.writeString(file, content, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+                    break;
+                } catch (FileAlreadyExistsException e) {
+                    file = directory.resolve(baseName + "-" + i + ".txt");
+                }
             }
-            Files.writeString(file, content, StandardCharsets.UTF_8);
             log.error("A crash report was written to {}", file.toAbsolutePath());
             return file;
-        } catch (IOException | RuntimeException e) {
-            log.error("Failed to write the crash report", e);
+        } catch (Throwable t) {
+            log.error("Failed to write the crash report", t);
             return null;
         }
     }
@@ -86,12 +97,15 @@ public final class CrashReport {
 
         section(report, "System", () -> system(new StringBuilder()));
         section(report, "Plugins", CrashReport::plugins);
-        section(report, "server.properties", () -> serverProperties(dataPath));
+        section(report, "pnx.yml", () -> maskedConfig(dataPath.resolve("pnx.yml")));
+        if (Files.isRegularFile(dataPath.resolve("server.properties"))) {
+            section(report, "server.properties", () -> maskedConfig(dataPath.resolve("server.properties")));
+        }
         if (cause != null) {
             section(report, "Cause", () -> ExceptionUtils.getStackTrace(cause));
         }
         section(report, "Threads", () -> threadDump != null ? threadDump : threadDump());
-        section(report, "Last " + LOG_TAIL_LINES + " log lines", () -> logTail(dataPath.resolve("logs").resolve("server.log")));
+        section(report, "Last " + LOG_TAIL_LINES + " log lines", () -> logTail(logFile(dataPath)));
         return report.toString();
     }
 
@@ -145,8 +159,11 @@ public final class CrashReport {
         return builder.toString();
     }
 
-    static String serverProperties(Path dataPath) throws IOException {
-        Path file = dataPath.resolve("server.properties");
+    /**
+     * The config file line by line, with the value of every key that looks secret replaced. Works for both
+     * {@code pnx.yml} ({@code key: value}) and {@code .properties} files ({@code key=value} or {@code key: value}).
+     */
+    static String maskedConfig(Path file) throws IOException {
         if (!Files.isRegularFile(file)) {
             return "Not found\n";
         }
@@ -166,15 +183,17 @@ public final class CrashReport {
     }
 
     static String maskProperty(String line) {
-        int separator = line.indexOf('=');
-        if (separator < 0 || line.startsWith("#")) {
+        int equals = line.indexOf('=');
+        int colon = line.indexOf(':');
+        int separator = equals < 0 ? colon : colon < 0 ? equals : Math.min(equals, colon);
+        if (separator < 0 || line.trim().startsWith("#")) {
             return line;
         }
         String key = line.substring(0, separator).trim();
         if (!SENSITIVE_KEY.matcher(key).matches() || line.substring(separator + 1).isBlank()) {
             return line;
         }
-        return line.substring(0, separator + 1) + MASK;
+        return line.substring(0, separator + 1) + (line.charAt(separator) == ':' ? " " : "") + MASK;
     }
 
     private static String threadDump() {
@@ -187,20 +206,43 @@ public final class CrashReport {
         return builder.toString();
     }
 
+    /** {@code server.log} in the directory set by {@code pnx.logs.dir} / {@code PNX_LOGS_DIR}, {@code logs} by default. */
+    static Path logFile(Path dataPath) {
+        String directory = System.getProperty("pnx.logs.dir");
+        if (directory == null || directory.isBlank()) {
+            directory = System.getenv("PNX_LOGS_DIR");
+        }
+        if (directory == null || directory.isBlank()) {
+            directory = "logs";
+        }
+        return dataPath.resolve(directory).resolve("server.log");
+    }
+
     static String logTail(Path logFile) throws IOException {
         if (!Files.isRegularFile(logFile)) {
             return "Not found\n";
         }
-        // Stream the file: server.log can be large, and a decoder that replaces bad bytes keeps a corrupted line from hiding the rest
-        ArrayDeque<String> tail = new ArrayDeque<>(LOG_TAIL_LINES);
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(Files.newInputStream(logFile), StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                if (tail.size() == LOG_TAIL_LINES) {
-                    tail.removeFirst();
-                }
-                tail.addLast(line);
+        String text;
+        boolean fromStart;
+        try (SeekableByteChannel channel = Files.newByteChannel(logFile, StandardOpenOption.READ)) {
+            long size = channel.size();
+            int length = (int) Math.min(size, LOG_TAIL_BYTES);
+            fromStart = length == size;
+            ByteBuffer buffer = ByteBuffer.allocate(length);
+            channel.position(size - length);
+            while (buffer.hasRemaining() && channel.read(buffer) > 0) {
+                // keep reading until the chunk is full or the file ends
             }
+            // new String replaces bad bytes, so a line cut in the middle of a character does not hide the rest
+            text = new String(buffer.array(), 0, buffer.position(), StandardCharsets.UTF_8);
+        }
+        String[] lines = text.split("\r?\n", -1);
+        // The first line is cut unless the chunk starts at the beginning of the file; the last one is empty after a final newline
+        int first = fromStart ? 0 : 1;
+        int last = lines.length > 0 && lines[lines.length - 1].isEmpty() ? lines.length - 1 : lines.length;
+        ArrayDeque<String> tail = new ArrayDeque<>(LOG_TAIL_LINES);
+        for (int i = Math.max(first, last - LOG_TAIL_LINES); i < last; i++) {
+            tail.addLast(lines[i]);
         }
         StringBuilder builder = new StringBuilder();
         for (String line : tail) {
