@@ -109,6 +109,12 @@ public class EntityFallingBlock extends Entity {
                     return;
                 } else this.blockState = blockState;
             }
+            if (this.blockState == null) {
+                // No "Block" tag (hand-made or old NBT): there is nothing to show or place, so drop the entity
+                // instead of failing its construction.
+                close();
+                return;
+            }
 
             breakOnLava = nbtMap.getBoolean("BreakOnLava");
             breakOnGround = nbtMap.getBoolean("BreakOnGround");
@@ -252,7 +258,7 @@ public class EntityFallingBlock extends Entity {
                                 }
                             }
                             getLevel().addLevelEvent(eventTo, LevelEvent.SOUND_ANVIL_LAND);
-                        } else if (eventTo.getId().equals(BlockID.POINTED_DRIPSTONE)) {
+                        } else if (eventTo.getId().equals(BlockID.POINTED_DRIPSTONE) || eventTo.getId().equals(BlockID.ICICLE)) {
                             getLevel().addLevelEvent(block, LevelEvent.SOUND_POINTED_DRIPSTONE_LAND);
 
                             Entity[] e = level.getCollidingEntities(new SimpleAxisAlignedBB(pos, pos.add(1, 1, 1)));

@@ -92,6 +92,11 @@ public class EntityPolarBear extends EntityAnimal implements EntityWalkable {
     }
 
     @Override
+    public boolean isImmuneToFreezingEffect() {
+        return true;
+    }
+
+    @Override
     public String getOriginalName() {
         return "Polar Bear";
     }

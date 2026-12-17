@@ -55,6 +55,8 @@ public class PacketHandlerRegistry {
         register(RespawnPacket.class, new RespawnHandler());
         register(ServerSettingsRequestPacket.class, new ServerSettingsRequestHandler());
         register(ServerboundDiagnosticsPacket.class, new ServerboundDiagnosticsHandler());
+        register(ServerboundDataStorePacket.class, new ServerboundDataStoreHandler());
+        register(ServerboundDataDrivenScreenClosedPacket.class, new ServerboundDataDrivenScreenClosedHandler());
         register(SetDifficultyPacket.class, new SetDifficultyHandler());
         register(SetPlayerGameTypePacket.class, new SetPlayerGameTypeHandler());
         register(SettingsCommandPacket.class, new SettingsCommandHandler());
@@ -67,6 +69,7 @@ public class PacketHandlerRegistry {
         register(ClientCacheStatusPacket.class, new ClientCacheStatusHandler());
         register(ClientCacheBlobStatusPacket.class, new ClientCacheBlobStatusHandler());
         register(SubChunkRequestPacket.class, new SubChunkRequestHandler());
+        register(VirtualContainerClosePacket.class, new VirtualContainerCloseHandler());
     }
 
     private void register(Class<? extends BedrockPacket> clazz, PacketHandler packetHandler) {

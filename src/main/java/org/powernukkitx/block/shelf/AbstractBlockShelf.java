@@ -9,6 +9,7 @@ import org.powernukkitx.blockentity.BlockEntityID;
 import org.powernukkitx.blockentity.BlockEntityShelf;
 import org.powernukkitx.inventory.Inventory;
 import org.powernukkitx.item.Item;
+import org.powernukkitx.item.ItemTool;
 import org.powernukkitx.level.Level;
 import org.powernukkitx.math.BlockFace;
 import org.powernukkitx.math.Vector3;
@@ -31,8 +32,9 @@ import static org.powernukkitx.block.property.CommonBlockProperties.POWERED_SHEL
  */
 public abstract class AbstractBlockShelf extends BlockTransparent implements Faceable, BlockEntityHolder<BlockEntityShelf> {
     public static final BlockDefinition DEFINITION = TRANSPARENT.toBuilder()
-            .hardness(2)
-            .resistance(3)
+            .hardness(2f)
+            .resistance(3f)
+            .toolType(ItemTool.TYPE_AXE)
             .canBeActivated(true)
             .hasComparatorInputOverride(true)
             .build();

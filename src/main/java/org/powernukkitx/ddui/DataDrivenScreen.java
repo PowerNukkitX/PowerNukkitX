@@ -4,6 +4,8 @@ import org.powernukkitx.Player;
 import org.powernukkitx.ddui.element.LayoutElement;
 import org.powernukkitx.ddui.properties.DataDrivenProperty;
 import org.powernukkitx.ddui.properties.ObjectProperty;
+import org.powernukkitx.network.NetworkConstants;
+import lombok.extern.slf4j.Slf4j;
 import org.cloudburstmc.protocol.bedrock.data.ddui.DataStoreChange;
 import org.cloudburstmc.protocol.bedrock.packet.ClientboundDataDrivenUICloseScreenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ClientboundDataDrivenUIShowScreenPacket;
@@ -19,12 +21,22 @@ import java.util.concurrent.atomic.AtomicInteger;
  * @author xRookieFight
  * @since 06/03/2026
  */
+@Slf4j
 public abstract class DataDrivenScreen extends ObjectProperty<Object> {
 
     private static final AtomicInteger FORM_ID_COUNTER = new AtomicInteger(0);
 
     private static final Map<Player, Map<Integer, DataDrivenScreen>> PLAYER_DDUI_SCREENS =
             new ConcurrentHashMap<>();
+
+    /**
+     * Whether screens can be sent with the current protocol.
+     */
+    public static boolean isSupported() {
+        // hmm, 1.26.70 squeezes store, property and path into one variable name and nobody documents how,
+        // sending the old fields only breaks the packet
+        return NetworkConstants.CODEC.getProtocolVersion() < 2259;
+    }
 
     public abstract String getIdentifier();
 
@@ -43,6 +55,7 @@ public abstract class DataDrivenScreen extends ObjectProperty<Object> {
 
     private final Set<Player> viewers = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private final Map<Player, Integer> playerFormIds = new ConcurrentHashMap<>();
+    private final Map<Player, Map<String, Integer>> pathUpdateCounts = new ConcurrentHashMap<>();
 
     protected final LayoutElement layout;
 
@@ -52,7 +65,16 @@ public abstract class DataDrivenScreen extends ObjectProperty<Object> {
         this.setProperty(layout);
     }
 
+    /**
+     * Shows the screen to a player. Does nothing but log a warning while {@link #isSupported()} is false.
+     */
     public void show(Player player) {
+        if (!isSupported()) {
+            log.warn("Not showing {} to {}, data driven screens are not supported on Bedrock {} yet",
+                    getIdentifier(), player.getName(), NetworkConstants.CODEC.getMinecraftVersion());
+            return;
+        }
+
         // Close any existing screen for this player first
         Map<Integer, DataDrivenScreen> existing = PLAYER_DDUI_SCREENS.remove(player);
         if (existing != null) {
@@ -60,6 +82,7 @@ public abstract class DataDrivenScreen extends ObjectProperty<Object> {
                 DataDrivenScreen old = entry.getValue();
                 Integer oldFormId = old.playerFormIds.remove(player);
                 old.viewers.remove(player);
+                old.pathUpdateCounts.remove(player);
                 if (oldFormId != null) {
                     final ClientboundDataDrivenUICloseScreenPacket closePacket = new ClientboundDataDrivenUICloseScreenPacket();
                     closePacket.setFormId(oldFormId);
@@ -90,6 +113,7 @@ public abstract class DataDrivenScreen extends ObjectProperty<Object> {
 
         viewers.add(player);
         playerFormIds.put(player, formId);
+        pathUpdateCounts.put(player, new ConcurrentHashMap<>());
         PLAYER_DDUI_SCREENS.computeIfAbsent(player, k -> new ConcurrentHashMap<>()).put(formId, this);
     }
 
@@ -105,6 +129,7 @@ public abstract class DataDrivenScreen extends ObjectProperty<Object> {
     public void removeViewer(Player player) {
         Integer formId = playerFormIds.remove(player);
         viewers.remove(player);
+        pathUpdateCounts.remove(player);
         if (formId != null) {
             Map<Integer, DataDrivenScreen> screens = PLAYER_DDUI_SCREENS.get(player);
             if (screens != null) {
@@ -138,6 +163,43 @@ public abstract class DataDrivenScreen extends ObjectProperty<Object> {
         DataDrivenScreen screen = getActiveScreen(player);
         if (screen != null) {
             screen.close(player);
+        }
+    }
+
+    /**
+     * Accepts the next sequential client update for a path in this player's active screen.
+     */
+    public boolean acceptClientPathUpdate(Player player, String path, long propertyVersion, long pathVersion) {
+        if (propertyVersion != 1 || path == null || path.isEmpty() || pathVersion < 1 || pathVersion > Integer.MAX_VALUE) {
+            return false;
+        }
+
+        Map<String, Integer> counters = pathUpdateCounts.get(player);
+        if (counters == null) return false;
+
+        synchronized (counters) {
+            int current = counters.getOrDefault(path, 0);
+            if (pathVersion != (long) current + 1) return false;
+            counters.put(path, (int) pathVersion);
+            return true;
+        }
+    }
+
+    /**
+     * Reserves the next outbound path version, or returns -1 if the player is no longer viewing this screen.
+     */
+    public int nextPathUpdateCount(Player player, String path) {
+        if (path == null || path.isEmpty()) return -1;
+
+        Map<String, Integer> counters = pathUpdateCounts.get(player);
+        if (counters == null) return -1;
+
+        synchronized (counters) {
+            int current = counters.getOrDefault(path, 0);
+            if (current == Integer.MAX_VALUE) return -1;
+            int next = current + 1;
+            counters.put(path, next);
+            return next;
         }
     }
 

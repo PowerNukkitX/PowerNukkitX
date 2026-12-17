@@ -11,7 +11,9 @@ import org.powernukkitx.block.definition.BlockDefinition;
 import org.powernukkitx.block.property.type.BlockPropertyType;
 import org.powernukkitx.block.property.type.BooleanPropertyType;
 import org.powernukkitx.block.property.type.EnumPropertyType;
+import org.powernukkitx.block.property.type.IntListPropertyType;
 import org.powernukkitx.block.property.type.IntPropertyType;
+import org.powernukkitx.block.property.type.StringEnumPropertyType;
 import org.powernukkitx.item.customitem.data.CreativeCategory;
 import org.powernukkitx.item.customitem.data.CreativeGroup;
 import org.powernukkitx.math.AxisAlignedBB;
@@ -98,11 +100,11 @@ public class CustomBlockDefinition extends BlockDefinition {
 
     /**
      * @return whether this block reacts to entities stepping on/off it.
-     * @deprecated use {@link #isHasEntityStepSensor()}.
+     * @deprecated use {@link #hasEntityStepSensor()}.
      */
     @Deprecated(since = "3.1.0")
     public boolean isStepSensor() {
-        return isHasEntityStepSensor();
+        return hasEntityStepSensor();
     }
 
     private static Movable resolveMovable(CompoundTag nbt) {
@@ -224,14 +226,6 @@ public class CustomBlockDefinition extends BlockDefinition {
         }
 
         /**
-         * @deprecated use {@link #friction(double)}.
-         */
-        @Deprecated(since = "3.1.0")
-        public Builder friction(float value) {
-            return this.friction((double) value);
-        }
-
-        /**
          * Enables step sensor logic (entity step-on/off).
          *
          * @deprecated use {@link #hasEntityStepSensor(boolean)}.
@@ -242,12 +236,13 @@ public class CustomBlockDefinition extends BlockDefinition {
         }
 
         /**
-         * Sets the friction value of the block. Default is 0.4.
+         * Same as {@link #friction(float)}. The client only reads a float here, so the value gets narrowed
+         * before it is sent, prefer the float overload.
          */
         @Override
-        public Builder friction(double value) {
+        public Builder friction(float value) {
             this.nbt.getCompound("components")
-                    .putCompound("minecraft:friction", new CompoundTag().putFloat("value", (float) value));
+                    .putCompound("minecraft:friction", new CompoundTag().putFloat("value", value));
             return super.friction(value);
         }
 
@@ -715,6 +710,18 @@ public class CustomBlockDefinition extends BlockDefinition {
                             enumList.add(new StringTag(e.name().toLowerCase(Locale.ENGLISH)));
                         }
                         nbtList.add(new CompoundTag().putString("name", arrayBlockProperty.getName()).putList("enum", enumList));
+                    } else if (each instanceof StringEnumPropertyType stringEnumProperty) {
+                        var enumList = new ListTag<StringTag>();
+                        for (var value : stringEnumProperty.getValidValues()) {
+                            enumList.add(new StringTag(value));
+                        }
+                        nbtList.add(new CompoundTag().putString("name", stringEnumProperty.getName()).putList("enum", enumList));
+                    } else if (each instanceof IntListPropertyType intListProperty) {
+                        var enumList = new ListTag<IntTag>();
+                        for (var value : intListProperty.getValidValues()) {
+                            enumList.add(new IntTag(value));
+                        }
+                        nbtList.add(new CompoundTag().putString("name", intListProperty.getName()).putList("enum", enumList));
                     }
                 }
                 return nbtList;

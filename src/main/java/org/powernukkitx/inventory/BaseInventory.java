@@ -302,7 +302,7 @@ public abstract class BaseInventory implements Inventory {
                     item.setCount(item.getCount() - diff);
                 }
             } else if (slot.isNull()) {
-                item.setCount(item.getCount() - Math.min(slot.getMaxStackSize(), this.getMaxStackSize()));
+                item.setCount(item.getCount() - Math.min(item.getMaxStackSize(), this.getMaxStackSize()));
             }
 
             if (item.getCount() <= 0) {
@@ -581,7 +581,7 @@ public abstract class BaseInventory implements Inventory {
             }
 
             for (Item item : this.slots.values()) {
-                if (item == null || item.isNull() || item.getCount() < item.getMaxStackSize() || item.getCount() < this.getMaxStackSize()) {
+                if (item == null || item.isNull() || item.getCount() < Math.min(item.getMaxStackSize(), this.getMaxStackSize())) {
                     return false;
                 }
             }

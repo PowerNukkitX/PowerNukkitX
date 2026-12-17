@@ -71,7 +71,9 @@ public class CraftRecipeOptionalProcessor implements ItemStackRequestActionProce
             AnvilResult anvilResult = updateAnvilResult(player, anvilInventory, filterString);
             if (anvilResult != null) {
                 player.getCreativeOutputInventory().setItem(anvilResult.result());
-                player.setExperience(player.getExperience(), player.getExperienceLevel() - anvilResult.cost());
+                if (!player.isCreative()) {
+                    player.setExperience(player.getExperience(), Math.max(0, player.getExperienceLevel() - anvilResult.cost()));
+                }
                 if (!anvilResult.result().isNull()) {
                     anvilInventory.clear(AnvilInventory.INPUT, false);
                     anvilInventory.decreaseCount(AnvilInventory.MATERIAL, anvilResult.materialConsumed());
@@ -151,8 +153,10 @@ public class CraftRecipeOptionalProcessor implements ItemStackRequestActionProce
             int repair;
             int repair2;
             int repair3;
-            if (result.getMaxDurability() != -1 && Objects.equals(sacrifice.getId(), repairMaterial)) {//Anvil - repair
-                repair = Math.min(result.getDamage(), result.getMaxDurability() / 4);
+            int packRepair = target.getRepairAmount(sacrifice);
+            if (result.getMaxDurability() != -1 && (Objects.equals(sacrifice.getId(), repairMaterial) || packRepair >= 0)) {//Anvil - repair
+                int repairPerItem = packRepair > 0 ? packRepair : result.getMaxDurability() / 4;
+                repair = Math.min(result.getDamage(), repairPerItem);
                 if (repair <= 0) {
                     return null;
                 }
@@ -161,7 +165,7 @@ public class CraftRecipeOptionalProcessor implements ItemStackRequestActionProce
                     repair3 = result.getDamage() - repair;
                     result.setDamage(repair3);
                     ++extraCost;
-                    repair = Math.min(result.getDamage(), result.getMaxDurability() / 4);
+                    repair = Math.min(result.getDamage(), repairPerItem);
                 }
                 materialConsumed = repair2;
             } else {

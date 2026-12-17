@@ -53,6 +53,7 @@ public final class ActorMigrationExecutor {
             Map<LevelDBActorV3_1_0Migration.CreakingHeartPosition, Long> migratedCreakingLinks,
             Map<UUID, Long> migratedActorUniqueIdsByUuid,
             List<LevelDBActorV3_1_0Migration.LegacyRidingLink> migratedRidingLinks,
+            boolean pnxManagedStorage,
             MigrationService migrationService,
             MigrationVersion currentVersion
     ) throws IOException {
@@ -99,6 +100,18 @@ public final class ActorMigrationExecutor {
                     }
                 }
 
+                if ("minecraft:painting".equals(tag.getString("identifier"))) {
+                    boolean hadLegacyMotive = tag.contains("Motive");
+                    if (!LevelDBActorV3_1_0Migration.migrateLegacyPaintingMotif(tag)) {
+                        batch.delete(LevelDBActorStorage.getActorKey(actorStorageKey));
+                        continue;
+                    }
+                    if (hadLegacyMotive) {
+                        batch.put(LevelDBActorStorage.getActorKey(actorStorageKey),
+                                LevelDBMigrationChunkSerializer.writeLittleEndianCompound(tag));
+                    }
+                }
+
                 if (uniqueActorStorageKeys.add(actorStorageKey)) {
                     actorStorageKeys.add(actorStorageKey);
                 }
@@ -122,6 +135,7 @@ public final class ActorMigrationExecutor {
                                 migratedActorUniqueIdsByUuid,
                                 migratedRidingLinks,
                                 migratedCreakingLinks,
+                                pnxManagedStorage,
                                 true
                         )
                 );

@@ -16,8 +16,8 @@ import org.jetbrains.annotations.NotNull;
 public class BlockHayBlock extends BlockSolid {
     public static final BlockProperties PROPERTIES = new BlockProperties(HAY_BLOCK, CommonBlockProperties.DEPRECATED, CommonBlockProperties.PILLAR_AXIS);
     public static final BlockDefinition DEFINITION = SOLID.toBuilder()
-            .hardness(0.5)
-            .resistance(0.5)
+            .hardness(0.5f)
+            .resistance(0.5f)
             .toolType(ItemTool.TYPE_HOE)
             .burnChance(60)
             .burnAbility(20)
@@ -58,7 +58,7 @@ public class BlockHayBlock extends BlockSolid {
 
     @Override
     public void onEntityFallOn(Entity entity, float fallDistance) {
-        int jumpBoost = entity.hasEffect(EffectType.JUMP_BOOST)? Effect.get(EffectType.JUMP_BOOST).getLevel() : 0;
+        int jumpBoost = entity.hasEffect(EffectType.JUMP_BOOST) ? entity.getEffect(EffectType.JUMP_BOOST).getLevel() : 0;
         float damage = (float) Math.floor(fallDistance - 3 - jumpBoost);
 
         damage *= 0.2F;
