@@ -420,10 +420,10 @@ public class Level implements Metadatable, LiquidUpdateAccess {
     // Computation atomicity may be required in addChunkPacket(int, int, DataPacket)
     private final ConcurrentHashMap<Long, Deque<BedrockPacket>> chunkPackets = new ConcurrentHashMap<>();
     /**
-     * Chunk entity snapshots shared by AI sensors while {@link #sensorSnapshotsEnabled}, see {@link #getSensorEntities(int, int)}.
+     * Chunk entity snapshots shared by AI sensors during the parallel AI phase, {@code null} outside of it,
+     * see {@link #getSensorEntities(int, int)}.
      */
-    private final Long2ObjectNonBlockingMap<Entity[]> sensorEntitySnapshots = new Long2ObjectNonBlockingMap<>();
-    private volatile boolean sensorSnapshotsEnabled;
+    private volatile Long2ObjectNonBlockingMap<Entity[]> sensorEntitySnapshots;
     @NonComputationAtomic
     private final LongArraySet unloadingChunks = new LongArraySet();
     private final Long2ObjectNonBlockingMap<Long> unloadQueue = new Long2ObjectNonBlockingMap<>();
@@ -5889,14 +5889,15 @@ public class Level implements Metadatable, LiquidUpdateAccess {
      */
     @ApiStatus.Internal
     public Entity[] getSensorEntities(int chunkX, int chunkZ) {
-        if (!this.sensorSnapshotsEnabled) {
+        Long2ObjectNonBlockingMap<Entity[]> snapshots = this.sensorEntitySnapshots;
+        if (snapshots == null) {
             return copyChunkEntities(chunkX, chunkZ);
         }
         long index = Level.chunkHash(chunkX, chunkZ);
-        Entity[] snapshot = this.sensorEntitySnapshots.get(index);
+        Entity[] snapshot = snapshots.get(index);
         if (snapshot == null) {
             snapshot = copyChunkEntities(chunkX, chunkZ);
-            Entity[] raced = this.sensorEntitySnapshots.putIfAbsent(index, snapshot);
+            Entity[] raced = snapshots.putIfAbsent(index, snapshot);
             if (raced != null) {
                 snapshot = raced;
             }
@@ -5904,16 +5905,22 @@ public class Level implements Metadatable, LiquidUpdateAccess {
         return snapshot;
     }
 
-    /** Starts sharing chunk snapshots between sensors, see {@link #getSensorEntities(int, int)}. */
-    void beginSensorSnapshots() {
-        this.sensorEntitySnapshots.clear();
-        this.sensorSnapshotsEnabled = true;
+    /**
+     * Starts sharing chunk snapshots between sensors, see {@link #getSensorEntities(int, int)}. Called by the level
+     * tick before the parallel AI phase; public only so benchmarks can drive it.
+     */
+    @ApiStatus.Internal
+    public void beginSensorSnapshots() {
+        this.sensorEntitySnapshots = new Long2ObjectNonBlockingMap<>();
     }
 
-    /** Stops sharing chunk snapshots and drops them. */
-    void endSensorSnapshots() {
-        this.sensorSnapshotsEnabled = false;
-        this.sensorEntitySnapshots.clear();
+    /**
+     * Stops sharing chunk snapshots and drops them. A sensor that still holds the previous map finishes with it,
+     * it is never cleared under its feet.
+     */
+    @ApiStatus.Internal
+    public void endSensorSnapshots() {
+        this.sensorEntitySnapshots = null;
     }
 
     private Entity[] copyChunkEntities(int chunkX, int chunkZ) {

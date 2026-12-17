@@ -1,4 +1,4 @@
-package org.powernukkitx.level;
+package jmh;
 
 import org.openjdk.jmh.annotations.*;
 import org.powernukkitx.ServerMockFixture;
@@ -6,6 +6,9 @@ import org.powernukkitx.entity.Entity;
 import org.powernukkitx.entity.EntityIntelligent;
 import org.powernukkitx.entity.ai.memory.CoreMemoryTypes;
 import org.powernukkitx.entity.ai.sensor.NearestEntitySensor;
+import org.powernukkitx.level.Level;
+import org.powernukkitx.level.Position;
+import org.powernukkitx.math.NukkitMath;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,9 +16,10 @@ import java.util.Random;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Every mob of a crowd runs a nearest-entity sensor once, as in one AI tick, with and without the chunk
- * snapshots of {@link Level#getSensorEntities(int, int)} being shared. Single-threaded; the server runs the
- * same work on a parallel stream. Run with
+ * Every mob of a crowd runs a nearest-entity sensor once, as in one AI tick. {@code betaIteratesChunkMaps} is
+ * the sensor loop from beta, which iterates each chunk's entity map directly; {@code sensorsShareSnapshots}
+ * is the current sensor with the snapshots of {@link Level#getSensorEntities(int, int)} shared between mobs.
+ * Single-threaded; the server runs the same work on a parallel stream. Run with
  * {@code ./gradlew jmh -Pbenchmark="-prof gc SharedSensorSnapshotBenchmark"}.
  */
 @State(Scope.Benchmark)
@@ -31,6 +35,7 @@ public class SharedSensorSnapshotBenchmark {
     public int mobs;
 
     private static final int OTHER_ENTITIES = 100;
+    private static final double SENSOR_RANGE = 16;
 
     private Level level;
     private final List<EntityIntelligent> crowd = new ArrayList<>();
@@ -59,7 +64,7 @@ public class SharedSensorSnapshotBenchmark {
                 spawned.add(pig);
             }
         }
-        sensor = new NearestEntitySensor(Entity.class, CoreMemoryTypes.NEAREST_SUITABLE_ATTACK_TARGET, 16, 0);
+        sensor = new NearestEntitySensor(Entity.class, CoreMemoryTypes.NEAREST_SUITABLE_ATTACK_TARGET, SENSOR_RANGE, 0);
     }
 
     private Position randomPosition(Random random) {
@@ -72,9 +77,9 @@ public class SharedSensorSnapshotBenchmark {
     }
 
     @Benchmark
-    public void eachSensorScansAlone() {
+    public void betaIteratesChunkMaps() {
         for (EntityIntelligent mob : crowd) {
-            sensor.sense(mob);
+            betaSense(mob);
         }
     }
 
@@ -87,6 +92,35 @@ public class SharedSensorSnapshotBenchmark {
             }
         } finally {
             level.endSensorSnapshots();
+        }
+    }
+
+    /** {@code NearestEntitySensor#sense} as it is on beta, for the same sensor settings. */
+    private static void betaSense(EntityIntelligent entity) {
+        Entity ent = null;
+        double nearestSquared = 0;
+        double range = SENSOR_RANGE;
+        double rangeSquared = range * range;
+        Level level = entity.getLevel();
+        int minChunkX = NukkitMath.floorDouble((entity.x - range - 2) * 0.0625);
+        int maxChunkX = NukkitMath.ceilDouble((entity.x + range + 2) * 0.0625);
+        int minChunkZ = NukkitMath.floorDouble((entity.z - range - 2) * 0.0625);
+        int maxChunkZ = NukkitMath.ceilDouble((entity.z + range + 2) * 0.0625);
+        for (int chunkX = minChunkX; chunkX <= maxChunkX; ++chunkX) {
+            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; ++chunkZ) {
+                for (Entity e : level.getChunkEntities(chunkX, chunkZ, false).values()) {
+                    double distanceSquared = entity.distanceSquared(e);
+                    if (distanceSquared <= rangeSquared && (ent == null || distanceSquared < nearestSquared)) {
+                        ent = e;
+                        nearestSquared = distanceSquared;
+                    }
+                }
+            }
+        }
+        if (ent == null) {
+            entity.getMemoryStorage().clear(CoreMemoryTypes.NEAREST_SUITABLE_ATTACK_TARGET);
+        } else {
+            entity.getMemoryStorage().put(CoreMemoryTypes.NEAREST_SUITABLE_ATTACK_TARGET, ent);
         }
     }
 }
