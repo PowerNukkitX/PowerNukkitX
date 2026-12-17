@@ -8,7 +8,7 @@ import org.powernukkitx.item.enchantment.Enchantment;
 import org.powernukkitx.math.MathHelper;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * @author xtypr
@@ -44,7 +44,7 @@ public class BlockGlowstone extends BlockTransparent {
 
     @Override
     public Item[] getDrops(Item item) {
-        Random random = new Random();
+        ThreadLocalRandom random = ThreadLocalRandom.current();
         int count = 2 + random.nextInt(3);
 
         Enchantment fortune = item.getEnchantment(Enchantment.ID_FORTUNE_DIGGING);

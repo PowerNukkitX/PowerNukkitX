@@ -15,11 +15,11 @@ import org.powernukkitx.math.Vector3;
 import org.powernukkitx.nbt.tag.CompoundTag;
 import org.powernukkitx.nbt.tag.FloatTag;
 import org.powernukkitx.nbt.tag.ListTag;
-import org.powernukkitx.utils.Utils;
 
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 
 
 public class ItemCrossbow extends ItemTool {
@@ -84,7 +84,7 @@ public class ItemCrossbow extends ItemTool {
                 if (!player.isCreative()) {
                     if (!this.isUnbreakable()) {
                         Enchantment durability = this.getEnchantment(Enchantment.ID_DURABILITY);
-                        if (durability == null || durability.getLevel() <= 0 || 100 / (durability.getLevel() + 1) > Utils.random.nextInt(100)) {
+                        if (durability == null || durability.getLevel() <= 0 || 100 / (durability.getLevel() + 1) > ThreadLocalRandom.current().nextInt(100)) {
                             this.setDamage(this.getDamage() + 2);
                             if (this.getDamage() >= 385) {
                                 --this.count;

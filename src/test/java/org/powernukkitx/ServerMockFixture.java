@@ -23,6 +23,7 @@ import org.powernukkitx.network.process.LoginService;
 import org.powernukkitx.registry.Registries;
 import org.powernukkitx.scheduler.ServerScheduler;
 import org.powernukkitx.utils.collection.FreezableArrayManager;
+import com.google.common.util.concurrent.Uninterruptibles;
 import eu.okaeri.configs.ConfigManager;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
@@ -36,8 +37,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -249,7 +252,16 @@ public final class ServerMockFixture {
         doReturn(levels).when(server).getLevels();
         doReturn(level).when(server).getDefaultLevel();
 
+        CountDownLatch subTickCancelled = new CountDownLatch(1);
+        server.getLevelTickExecutor().execute(() -> Uninterruptibles.awaitUninterruptibly(subTickCancelled));
         level.initLevel();
+        try {
+            ((ScheduledFuture<?>) FieldUtils.readDeclaredField(level, "subTickTask", true)).cancel(false);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        } finally {
+            subTickCancelled.countDown();
+        }
     }
 
     /** Force class-load / static-init. */

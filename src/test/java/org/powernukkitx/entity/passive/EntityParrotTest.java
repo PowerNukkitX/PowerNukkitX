@@ -50,19 +50,17 @@ class EntityParrotTest {
     private final List<Entity> entities = new ArrayList<>();
 
     @BeforeAll
-    static void boot() throws Exception {
+    static void boot() {
         ServerMockFixture.boot();
         level = ServerMockFixture.level;
         level.getChunk(0, 0, true);
         originalTick = ServerMockFixture.server.getTick();
-        ServerMockFixture.server.getLevelTickExecutor().submit(() ->
-                doAnswer(invocation -> tick.get()).when(ServerMockFixture.server).getTick()).get();
+        doAnswer(invocation -> tick.get()).when(ServerMockFixture.server).getTick();
     }
 
     @AfterAll
-    static void restoreClock() throws Exception {
-        ServerMockFixture.server.getLevelTickExecutor().submit(() ->
-                doReturn(originalTick).when(ServerMockFixture.server).getTick()).get();
+    static void restoreClock() {
+        doReturn(originalTick).when(ServerMockFixture.server).getTick();
     }
 
     @AfterEach

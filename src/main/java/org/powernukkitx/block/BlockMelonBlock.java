@@ -8,7 +8,7 @@ import org.powernukkitx.item.ItemTool;
 import org.powernukkitx.item.enchantment.Enchantment;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class BlockMelonBlock extends BlockSolid implements Natural {
     public static final BlockProperties PROPERTIES = new BlockProperties(MELON_BLOCK);
@@ -41,7 +41,7 @@ public class BlockMelonBlock extends BlockSolid implements Natural {
 
     @Override
     public Item[] getDrops(Item item) {
-        Random random = new Random();
+        ThreadLocalRandom random = ThreadLocalRandom.current();
         int count = 3 + random.nextInt(5);
 
         Enchantment fortune = item.getEnchantment(Enchantment.ID_FORTUNE_DIGGING);

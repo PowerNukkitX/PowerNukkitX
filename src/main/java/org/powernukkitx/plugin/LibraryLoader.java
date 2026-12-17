@@ -12,8 +12,10 @@ import java.util.logging.Logger;
 
 /**
  * @since 15-12-13
+ * @deprecated cannot add to the application class loader on Java 9 and later. Ship dependencies with the plugin instead.
  */
-@SuppressWarnings("PMD.AvoidAccessibilityAlteration")
+@SuppressWarnings({"PMD.AvoidAccessibilityAlteration", "removal"})
+@Deprecated(since = "3.1.0", forRemoval = true)
 public class LibraryLoader {
 
     private static final File BASE_FOLDER = new File("./libraries");

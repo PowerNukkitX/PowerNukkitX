@@ -12,7 +12,7 @@ import org.powernukkitx.nbt.tag.CompoundTag;
 import org.powernukkitx.nbt.tag.FloatTag;
 import org.powernukkitx.nbt.tag.ListTag;
 import org.powernukkitx.utils.random.RandomSourceProvider;
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 
 import static org.powernukkitx.block.property.CommonBlockProperties.INFINIBURN_BIT;
 
@@ -152,7 +152,7 @@ public class ObjectObsidianPillar extends ObjectGenerator {
                             .add(new FloatTag(0))
                             .add(new FloatTag(0)))
                     .putList("Rotation", new ListTag<FloatTag>()
-                            .add(new FloatTag(new Random().nextFloat() * 360))
+                            .add(new FloatTag(ThreadLocalRandom.current().nextFloat() * 360))
                             .add(new FloatTag(0)));
 
             Entity entity = Entity.createEntity(Entity.ENDER_CRYSTAL, level.getChunk(position.getChunkX(), position.getChunkZ()), nbt);

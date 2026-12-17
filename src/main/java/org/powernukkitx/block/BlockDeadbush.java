@@ -7,10 +7,9 @@ import org.powernukkitx.item.Item;
 import org.powernukkitx.item.ItemStick;
 import org.powernukkitx.level.Level;
 import org.powernukkitx.math.BlockFace;
-import org.powernukkitx.tags.BlockTags;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * @author xtypr
@@ -72,7 +71,7 @@ public class BlockDeadbush extends BlockFlowable implements BlockFlowerPot.Flowe
             };
         } else {
             return new Item[]{
-                    new ItemStick(0, new Random().nextInt(3))
+                    new ItemStick(0, ThreadLocalRandom.current().nextInt(3))
             };
         }
     }
