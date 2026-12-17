@@ -3,6 +3,7 @@ package org.powernukkitx.network.process.handler;
 import org.powernukkitx.Server;
 import org.powernukkitx.config.category.NetworkSettings;
 import org.powernukkitx.network.NetworkConstants;
+import org.powernukkitx.network.compression.DynamicCompression;
 import org.powernukkitx.network.compression.ZstdCompression;
 import org.powernukkitx.network.process.PacketHandler;
 import org.powernukkitx.network.process.PlayerSessionHolder;
@@ -13,7 +14,10 @@ import org.cloudburstmc.protocol.bedrock.data.DisconnectFailReason;
 import org.cloudburstmc.protocol.bedrock.data.EncodingSettings;
 import org.cloudburstmc.protocol.bedrock.data.PacketCompressionAlgorithm;
 import org.cloudburstmc.protocol.bedrock.data.PlayStatus;
+import org.cloudburstmc.protocol.bedrock.netty.codec.compression.BatchCompression;
 import org.cloudburstmc.protocol.bedrock.netty.codec.compression.SimpleCompressionStrategy;
+import org.cloudburstmc.protocol.bedrock.netty.codec.compression.ZlibCompression;
+import org.cloudburstmc.protocol.common.util.Zlib;
 import org.cloudburstmc.protocol.bedrock.packet.NetworkSettingsPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RequestNetworkSettingsPacket;
 
@@ -60,11 +64,26 @@ public class RequestNetworkSettingsHandler implements PacketHandler<RequestNetwo
         networkSettingsPacket.setCompressionAlgorithm(algorithm);
 
         session.sendPacketImmediately(networkSettingsPacket);
+
+        final BatchCompression compression;
         if (algorithm == PacketCompressionAlgorithm.ZSTD) {
             // the protocol library has no zstd codec of its own
-            session.getPeer().setCompression(new SimpleCompressionStrategy(new ZstdCompression(settings.compressionLevel())));
+            compression = new ZstdCompression(settings.compressionLevel());
+        } else if (algorithm == PacketCompressionAlgorithm.ZLIB && settings.dynamicCompression()) {
+            // the library's zlib strategy is shared by every session, retuning needs one per session
+            compression = new ZlibCompression(Zlib.RAW);
+            compression.setLevel(settings.compressionLevel());
         } else {
+            compression = null;
+        }
+
+        if (compression == null) {
             session.setCompression(algorithm);
+        } else {
+            session.getPeer().setCompression(new SimpleCompressionStrategy(compression));
+            if (settings.dynamicCompression()) {
+                DynamicCompression.attach(session.getPeer().getChannel(), compression);
+            }
         }
 
         if (server.getSettings().debugSettings().disableEncodingLimits()) {

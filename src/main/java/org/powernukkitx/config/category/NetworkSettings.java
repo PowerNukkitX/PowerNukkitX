@@ -26,6 +26,8 @@ public class NetworkSettings extends OkaeriConfig {
     int zlibProvider = 3;
     @Comment("pnx.settings.network.compression")
     String compression = "zlib";
+    @Comment("pnx.settings.network.dynamiccompression")
+    boolean dynamicCompression = false;
     @Comment("pnx.settings.network.compressionbuffersize")
     int compressionBufferSize = 1048576;
     @Comment("pnx.settings.network.maxdecompresssize")
