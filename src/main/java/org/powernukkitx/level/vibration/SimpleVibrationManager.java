@@ -64,8 +64,9 @@ public class SimpleVibrationManager implements VibrationManager {
 
     @Override
     public void addListener(VibrationListener listener) {
+        boolean scheduled = VibrationListenerStorage.hasScheduledVibration(getOwnerNbt(listener));
         this.listeners.add(listener);
-        if (VibrationListenerStorage.hasScheduledVibration(getOwnerNbt(listener))) {
+        if (scheduled) {
             this.activeListeners.add(listener);
         }
     }
