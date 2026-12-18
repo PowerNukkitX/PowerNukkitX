@@ -106,19 +106,23 @@ public final class VibrationListenerStorage {
     }
 
     /**
-     * Returns the listener compound.
+     * Returns the listener compound, adding idle listener data when it is missing.
+     * <p>
+     * Sculk sensors, shriekers and wardens saved before this schema, or by other software,
+     * carry no listener data. Throwing here failed every vibration in their level, kicking
+     * any player that moved, placed or broke a block nearby.
      *
      * @param nbt value for this API
      * @return the requested value
      */
     public static CompoundTag getListener(CompoundTag nbt) {
         if (!nbt.containsCompound(TAG_VIBRATION_LISTENER)) {
-            throw new IllegalStateException("Missing VibrationListener compound");
+            nbt.putCompound(TAG_VIBRATION_LISTENER, createIdle());
         }
 
         CompoundTag listener = nbt.getCompound(TAG_VIBRATION_LISTENER);
         if (!listener.containsCompound(TAG_SELECTOR)) {
-            throw new IllegalStateException("Missing VibrationListener selector");
+            listener.putCompound(TAG_SELECTOR, new CompoundTag());
         }
         return listener;
     }
