@@ -43,6 +43,8 @@ public class Palette<V> {
     private static final int EMPTY_NO = 0;
     private static final int EMPTY_YES = 1;
 
+    private static final BitArray[] ZERO_ARRAYS = createZeroArrays();
+
     protected final List<V> palette;
     protected Object2IntOpenHashMap<V> paletteIndex;
     protected BitArray bitArray;
@@ -66,7 +68,7 @@ public class Palette<V> {
     }
 
     public Palette(V first, BitArrayVersion version) {
-        this.bitArray = version.createArray(ChunkSection.SIZE);
+        this.bitArray = zeroArray(version);
         this.palette = new ArrayList<>(16);
         this.addToPalette(first);
         this.lastPaletteValue = first;
@@ -74,7 +76,7 @@ public class Palette<V> {
     }
 
     public Palette(V first, List<V> palette, BitArrayVersion version) {
-        this.bitArray = version.createArray(ChunkSection.SIZE);
+        this.bitArray = zeroArray(version);
         this.palette = palette;
         this.addToPalette(first);
         this.lastPaletteValue = first;
@@ -156,7 +158,12 @@ public class Palette<V> {
             this.lastPaletteIndex = paletteIndex;
         }
 
-        if (this.bitArray.version() == BitArrayVersion.V0) return;
+        final BitArrayVersion version = this.bitArray.version();
+        if (version == BitArrayVersion.V0) return;
+        if (this.bitArray == zeroArray(version)) {
+            if (paletteIndex == 0) return;
+            this.bitArray = version.createArray(ChunkSection.SIZE);
+        }
         this.bitArray.set(index, paletteIndex);
         // Writing entry 0 can only ever leave the section empty or not depending on the other
         // entries, so that case falls back to a rescan; anything else makes it definitely not empty.
@@ -476,15 +483,15 @@ public class Palette<V> {
         final int[] words = new int[wordCount];
         for (int i = 0; i < wordCount; i++) words[i] = byteBuf.readIntLE();
 
-        this.bitArray = version.createArray(ChunkSection.SIZE, words);
+        this.bitArray = isAllZero(words) ? zeroArray(version) : version.createArray(ChunkSection.SIZE, words);
         this.clearPalette();
     }
 
     protected void onResize(BitArrayVersion version) {
         final BitArray source = this.bitArray;
         final BitArrayVersion sourceVersion = source.version();
-        if (sourceVersion == BitArrayVersion.V0) {
-            this.bitArray = version.createArray(ChunkSection.SIZE);
+        if (sourceVersion == BitArrayVersion.V0 || source == zeroArray(sourceVersion)) {
+            this.bitArray = zeroArray(version);
             return;
         }
 
@@ -518,7 +525,8 @@ public class Palette<V> {
 
     public void copyTo(Palette<V> palette) {
         palette.emptyState = this.emptyState;
-        palette.bitArray = this.bitArray.copy();
+        final BitArray source = this.bitArray;
+        palette.bitArray = source == zeroArray(source.version()) ? source : source.copy();
         palette.palette.clear();
         palette.palette.addAll(this.palette);
         palette.rebuildPaletteIndex();
@@ -552,5 +560,25 @@ public class Palette<V> {
     @Override
     public int hashCode() {
         return Arrays.hashCode(new Object[]{palette, bitArray});
+    }
+
+    private static BitArray[] createZeroArrays() {
+        final BitArrayVersion[] versions = BitArrayVersion.values();
+        final BitArray[] arrays = new BitArray[versions.length];
+        for (BitArrayVersion version : versions) {
+            arrays[version.ordinal()] = version.createArray(ChunkSection.SIZE);
+        }
+        return arrays;
+    }
+
+    private static BitArray zeroArray(BitArrayVersion version) {
+        return ZERO_ARRAYS[version.ordinal()];
+    }
+
+    private static boolean isAllZero(int[] words) {
+        for (int word : words) {
+            if (word != 0) return false;
+        }
+        return true;
     }
 }

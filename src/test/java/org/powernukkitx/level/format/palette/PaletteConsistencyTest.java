@@ -130,6 +130,52 @@ public class PaletteConsistencyTest {
     }
 
     @Test
+    void emptyBlockPaletteSurvivesPersistentStorageAndFirstWrite() {
+        BlockPalette original = new BlockPalette(states[0], BitArrayVersion.V2);
+        ByteBuf buf = Unpooled.buffer();
+        try {
+            original.writeToStoragePersistent(buf, BlockState::getBlockStateTag);
+            BlockPalette restored = new BlockPalette(states[1]);
+            restored.readFromStoragePersistent(buf, Registries.BLOCKSTATE::get);
+            Assertions.assertFalse(buf.isReadable());
+            Assertions.assertSame(original.bitArray, restored.bitArray);
+            for (int i = 0; i < ChunkSection.SIZE; i++) {
+                Assertions.assertEquals(states[0], restored.get(i));
+            }
+
+            restored.set(ChunkSection.SIZE - 1, states[1]);
+            buf.clear();
+            restored.writeToStoragePersistent(buf, BlockState::getBlockStateTag);
+            BlockPalette reloaded = new BlockPalette(states[1]);
+            reloaded.readFromStoragePersistent(buf, Registries.BLOCKSTATE::get);
+            Assertions.assertFalse(buf.isReadable());
+            for (int i = 0; i < ChunkSection.SIZE; i++) {
+                Assertions.assertEquals(i == ChunkSection.SIZE - 1 ? states[1] : states[0], reloaded.get(i));
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
+    void equalityAndHashAgreeAcrossZeroStorageRepresentations() {
+        Palette<Integer> lazy = new Palette<>(0);
+        Palette<Integer> other = new Palette<>(0);
+        Palette<Integer> dense = new Palette<>(0);
+        lazy.paletteIndexFor(1);
+        other.paletteIndexFor(1);
+        dense.set(0, 1);
+        Assertions.assertNotEquals(lazy, dense);
+        Assertions.assertNotEquals(dense, lazy);
+        dense.set(0, 0);
+        Assertions.assertEquals(lazy, other);
+        Assertions.assertEquals(lazy, dense);
+        Assertions.assertEquals(dense, lazy);
+        Assertions.assertEquals(lazy.hashCode(), dense.hashCode());
+        Assertions.assertEquals(lazy.hashCode(), other.hashCode());
+    }
+
+    @Test
     void storageRuntimeRoundTrip() {
         BlockPalette original = new BlockPalette(states[0], BitArrayVersion.V2);
         for (int i = 0; i < ChunkSection.SIZE; i++) {
