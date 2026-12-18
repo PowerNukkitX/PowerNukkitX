@@ -43,6 +43,7 @@ import org.cloudburstmc.protocol.bedrock.data.command.CommandParamData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
 import org.cloudburstmc.protocol.bedrock.data.inventory.InventoryLayout;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ItemEnchantOption;
 import org.cloudburstmc.protocol.bedrock.data.inventory.InventoryLeftTabIndex;
 import org.cloudburstmc.protocol.bedrock.data.inventory.InventoryRightTabIndex;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemUseMethod;
@@ -138,6 +139,7 @@ import org.powernukkitx.item.Item;
 import org.powernukkitx.item.ItemArmor;
 import org.powernukkitx.item.ItemArrow;
 import org.powernukkitx.item.ItemID;
+import org.powernukkitx.item.enchantment.EnchantmentHelper;
 import org.powernukkitx.item.ItemTool;
 import org.powernukkitx.item.StorageItem;
 import org.powernukkitx.item.customitem.ItemDataDriven;
@@ -340,6 +342,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     private boolean customNbtExposed;
     protected final PlayerCamera camera = new PlayerCamera(this);
     protected boolean checkMovement = true;
+    private final Int2ObjectOpenHashMap<EnchantmentHelper.ItemEnchantOptionWithEntry> enchantOptions = new Int2ObjectOpenHashMap<>();
     protected PlayerFood foodData = null;
     protected boolean enableClientCommand = true;
     protected int formWindowCount = 0;
@@ -4048,6 +4051,38 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             }
         }
         return entity;
+    }
+
+    /**
+     * Replaces this player's offered enchantments, using list order for the lapis cost (one to three).
+     * Call from the player's packet handling thread before sending the options to the client.
+     *
+     * @param options non-null offered options; an empty list invalidates all previous options
+     */
+    public void setEnchantOptions(@NotNull List<ItemEnchantOption> options) {
+        this.enchantOptions.clear();
+        for (int i = 0; i < options.size(); i++) {
+            ItemEnchantOption option = options.get(i);
+            this.enchantOptions.put(option.getEnchantNetId(), new EnchantmentHelper.ItemEnchantOptionWithEntry(option, Math.min(i, 2)));
+        }
+    }
+
+    /**
+     * Looks up an enchantment offered to this player. Call from the player's packet handling thread.
+     *
+     * @param netId network id supplied by the client
+     * @return the current offer, or null if the id is unknown or has been invalidated
+     */
+    public @Nullable EnchantmentHelper.ItemEnchantOptionWithEntry getEnchantOption(int netId) {
+        return this.enchantOptions.get(netId);
+    }
+
+    /**
+     * Invalidates this player's offered enchantments after use, input changes, or closing the table.
+     * Call from the player's packet handling thread.
+     */
+    public void clearEnchantOptions() {
+        this.enchantOptions.clear();
     }
 
     public int getEnchantmentSeed() {
