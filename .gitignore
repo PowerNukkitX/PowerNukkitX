@@ -226,6 +226,8 @@ players
 players/*
 logs
 logs/*
+crash-reports
+crash-reports/*
 resource_packs
 resource_packs/*
 creativeitems.json
