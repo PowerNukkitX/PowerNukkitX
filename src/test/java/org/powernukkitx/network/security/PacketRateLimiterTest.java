@@ -27,6 +27,24 @@ class PacketRateLimiterTest {
     }
 
     @Test
+    void skinLimitIsIndependentOfWorldInteraction() {
+        RateLimitSettings settings = settingsWith(1000, 1000, 1000, 1000);
+        Mockito.when(settings.maxSkinPacketsPerSecondPerPlayer()).thenReturn(1);
+        PacketRateLimiter limiter = new PacketRateLimiter(settings);
+        assertTrue(limiter.trySkin());
+        assertFalse(limiter.trySkin());
+        assertTrue(limiter.tryWorldInteraction());
+    }
+
+    @Test
+    void zeroDisablesSkinLimit() {
+        PacketRateLimiter limiter = new PacketRateLimiter(settingsWith(0, 0, 0, 0));
+        for (int i = 0; i < 1000; i++) {
+            assertTrue(limiter.trySkin());
+        }
+    }
+
+    @Test
     void firstCommandAllowed() {
         PacketRateLimiter limiter = new PacketRateLimiter(settingsWith(10, 10, 10, 10));
         assertTrue(limiter.tryCommand());
