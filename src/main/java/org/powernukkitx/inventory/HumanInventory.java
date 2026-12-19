@@ -603,13 +603,7 @@ public class HumanInventory extends BaseInventory {
     private void sendArmorContents(Player[] players, boolean sendArmorDamage) {
         Item[] armor = this.getArmorContents();
 
-        final MobArmorEquipmentPacket pk = new MobArmorEquipmentPacket();
-        pk.setTargetRuntimeID(this.getHolder().getEntity().runtimeId());
-        pk.setHead(this.getArmorContents()[0].toNetwork());
-        pk.setTorso(this.getArmorContents()[1].toNetwork());
-        pk.setLegs(this.getArmorContents()[2].toNetwork());
-        pk.setFeet(this.getArmorContents()[3].toNetwork());
-        pk.setBody(ItemData.AIR);
+        final MobArmorEquipmentPacket pk = this.createArmorPacket(armor);
 
         for (Player player : players) {
             if (player.equals(this.getHolder())) {
@@ -638,6 +632,23 @@ public class HumanInventory extends BaseInventory {
                 player.sendPacket(pk);
             }
         }
+    }
+
+    /**
+     * The armor as the other players see it. The protocol library cannot write the HIDE_ARMOR actor flag,
+     * so hidden armor is sent as empty slots.
+     */
+    private MobArmorEquipmentPacket createArmorPacket(Item[] armor) {
+        final boolean hidden = this.getHolder().getEntity() instanceof Player player && player.isArmorHidden();
+
+        final MobArmorEquipmentPacket packet = new MobArmorEquipmentPacket();
+        packet.setTargetRuntimeID(this.getHolder().getEntity().runtimeId());
+        packet.setHead(hidden ? ItemData.AIR : armor[0].toNetwork());
+        packet.setTorso(hidden ? ItemData.AIR : armor[1].toNetwork());
+        packet.setLegs(hidden ? ItemData.AIR : armor[2].toNetwork());
+        packet.setFeet(hidden ? ItemData.AIR : armor[3].toNetwork());
+        packet.setBody(ItemData.AIR);
+        return packet;
     }
 
     /**
@@ -693,13 +704,7 @@ public class HumanInventory extends BaseInventory {
     public void sendArmorSlot(int index, Player[] players) {
         Item[] armor = this.getArmorContents();
 
-        final MobArmorEquipmentPacket mobArmorEquipmentPacket = new MobArmorEquipmentPacket();
-        mobArmorEquipmentPacket.setTargetRuntimeID(this.getHolder().getEntity().runtimeId());
-        mobArmorEquipmentPacket.setHead(armor[0].toNetwork());
-        mobArmorEquipmentPacket.setTorso(armor[1].toNetwork());
-        mobArmorEquipmentPacket.setLegs(armor[2].toNetwork());
-        mobArmorEquipmentPacket.setFeet(armor[3].toNetwork());
-        mobArmorEquipmentPacket.setBody(ItemData.AIR);
+        final MobArmorEquipmentPacket mobArmorEquipmentPacket = this.createArmorPacket(armor);
 
         for (Player player : players) {
             if (player.equals(this.getHolder())) {
