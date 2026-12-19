@@ -107,10 +107,6 @@ public final class VibrationListenerStorage {
 
     /**
      * Returns the listener compound, adding idle listener data when it is missing.
-     * <p>
-     * Sculk sensors, shriekers and wardens saved before this schema, or by other software,
-     * carry no listener data. Throwing here failed every vibration in their level, kicking
-     * any player that moved, placed or broke a block nearby.
      *
      * @param nbt value for this API
      * @return the requested value
