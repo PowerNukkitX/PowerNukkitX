@@ -14,7 +14,6 @@ import org.jetbrains.annotations.NotNull;
  * @author keksdev
  * @since 1.21.110
  */
-//TODO: wait for minecraft wiki to add blockentity data strucutre for copper golem statue
 public class BlockCopperGolemStatue extends AbstractBlockCopperGolemStatue {
     public static final BlockProperties PROPERTIES = new BlockProperties(COPPER_GOLEM_STATUE, CommonBlockProperties.MINECRAFT_CARDINAL_DIRECTION);
     public static final BlockDefinition DEFINITION = AbstractBlockCopperGolemStatue.DEFINITION.toBuilder()

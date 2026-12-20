@@ -14,11 +14,12 @@ import org.powernukkitx.math.SimpleAxisAlignedBB;
 import org.powernukkitx.nbt.tag.CompoundTag;
 import org.jetbrains.annotations.NotNull;
 
+import static org.powernukkitx.block.property.CommonBlockProperties.BOTTOM;
 import static org.powernukkitx.block.property.CommonBlockProperties.STABILITY;
 import static org.powernukkitx.block.property.CommonBlockProperties.STABILITY_CHECK;
 
 public class BlockScaffolding extends BlockFallable {
-    public static final BlockProperties PROPERTIES = new BlockProperties(SCAFFOLDING, STABILITY, STABILITY_CHECK);
+    public static final BlockProperties PROPERTIES = new BlockProperties(SCAFFOLDING, BOTTOM, STABILITY, STABILITY_CHECK);
     public static final BlockDefinition DEFINITION = FALLABLE.toBuilder()
             .hardness(0.5f)
             .resistance(0f)
@@ -108,7 +109,7 @@ public class BlockScaffolding extends BlockFallable {
             Block down = down();
             if (down.isSolid()) {
                 if (!isDefaultState()) {
-                    setPropertyValues(STABILITY.createValue(0), STABILITY_CHECK.createValue(false));
+                    setPropertyValues(BOTTOM.createValue(false), STABILITY.createValue(0), STABILITY_CHECK.createValue(false));
                     this.getLevel().setBlock(this, this, true, true);
                 }
                 return type;
@@ -145,6 +146,8 @@ public class BlockScaffolding extends BlockFallable {
 
             setStabilityCheck(false);
             setStability(stability);
+            // the floating part of a bridge draws its own bottom, anything stacked on more scaffolding does not
+            setPropertyValue(BOTTOM, stability > 0 && !(down instanceof BlockScaffolding));
             this.getLevel().setBlock(this, this, true, true);
             return type;
         } else if (type == Level.BLOCK_UPDATE_SCHEDULED) {
@@ -157,7 +160,7 @@ public class BlockScaffolding extends BlockFallable {
 
     @Override
     protected EntityFallingBlock createFallingEntity(CompoundTag customNbt) {
-        setPropertyValues(STABILITY.createValue(0), STABILITY_CHECK.createValue(false));
+        setPropertyValues(BOTTOM.createValue(false), STABILITY.createValue(0), STABILITY_CHECK.createValue(false));
         customNbt.putBoolean("BreakOnLava", true);
         return super.createFallingEntity(customNbt);
     }

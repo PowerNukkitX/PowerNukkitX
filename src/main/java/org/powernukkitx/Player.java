@@ -24,8 +24,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.netty.channel.nethernet.NetherNetChannel;
-import org.cloudburstmc.netty.channel.raknet.RakServerChannel;
-import org.cloudburstmc.netty.handler.codec.raknet.common.RakSessionCodec;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
 import org.powernukkitx.entity.components.RideableComponent;
 import org.powernukkitx.entity.passive.EntityParrot;
@@ -132,14 +130,17 @@ import org.powernukkitx.inventory.HumanInventory;
 import org.powernukkitx.inventory.Inventory;
 import org.powernukkitx.inventory.PlayerCursorInventory;
 import org.powernukkitx.inventory.StructBlockInventory;
+import org.powernukkitx.inventory.VirtualContainerManager;
+import org.powernukkitx.inventory.VirtualInventory;
 import org.powernukkitx.inventory.fake.FakeInventory;
 import org.powernukkitx.inventory.fake.FakeInventoryType;
 import org.powernukkitx.item.Item;
 import org.powernukkitx.item.ItemArmor;
 import org.powernukkitx.item.ItemArrow;
-import org.powernukkitx.item.ItemBundle;
 import org.powernukkitx.item.ItemID;
 import org.powernukkitx.item.ItemTool;
+import org.powernukkitx.item.StorageItem;
+import org.powernukkitx.item.customitem.ItemDataDriven;
 import org.powernukkitx.item.enchantment.Enchantment;
 import org.powernukkitx.lang.CommandOutputContainer;
 import org.powernukkitx.lang.LangCode;
@@ -172,6 +173,7 @@ import org.powernukkitx.nbt.tag.FloatTag;
 import org.powernukkitx.nbt.tag.ListTag;
 import org.powernukkitx.nbt.tag.StringTag;
 import org.powernukkitx.nbt.tag.Tag;
+import org.powernukkitx.network.FlushablePeer;
 import org.powernukkitx.network.primitiveshape.PrimitiveShapes;
 import org.powernukkitx.network.process.PacketHandler;
 import org.powernukkitx.network.process.PlayerSessionHolder;
@@ -249,6 +251,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     private static final int INITIAL_CHUNK_RADIUS = 4;
     private static final int MIN_CLIENT_REQUESTED_CHUNK_RADIUS = 5;
     private static final int INITIAL_SPAWN_CHUNK_LIMIT = 94;
+    private static final int MAX_TICK_FAILURES = 20;
+    private static final int TICK_FAILURE_WINDOW = 20;
     /// static fields
     public boolean playedBefore;
     public boolean spawned = false;
@@ -358,6 +362,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      * drained in arrival order at the start of {@link #onUpdate}. See {@link #handlePacket}.
      */
     protected final Queue<BedrockPacket> inboundPackets = PlatformDependent.newMpscQueue();
+    private final AtomicBoolean inboundSignalled = new AtomicBoolean();
     private @Nullable Server.PreloadedPlayerData preloadedPlayerData;
     private Consumer<BedrockPacket> inboundProcessor;
     protected volatile String pendingClose;
@@ -369,6 +374,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     private int exp = 0;
     private int expLevel = 0;
     private int enchSeed;
+    private int tickFailures;
+    private int lastTickFailure;
     private final int loaderId;
     private BlockVector3 lastBreakPosition = new BlockVector3();
     private boolean hasSeenCredits;
@@ -453,6 +460,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     @Getter
     @Setter
     protected int inventoryWindowId = Integer.MIN_VALUE;
+    @Getter(onMethod_ = @ApiStatus.Internal)
+    private final VirtualContainerManager virtualContainerManager = new VirtualContainerManager(this);
     /**
      * Player open its own ender chest inventory
      */
@@ -527,6 +536,17 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     @NotNull
     public BedrockServerSession getSession() {
         return this.session;
+    }
+
+    /**
+     * Writes the packets queued for this player right away instead of on the session's own timer,
+     * see {@link FlushablePeer}. Safe to call from any thread.
+     */
+    @ApiStatus.Internal
+    public void flushOutbound() {
+        if (this.session.getPeer() instanceof FlushablePeer peer) {
+            peer.flushQueued();
+        }
     }
 
     /**
@@ -761,7 +781,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
                 }
 
                 if (Objects.equals(clone.getId(), handItem.getId()) || handItem.isNull()) {
-                    inventory.setItemInMainHand(handItem, false);
+                    inventory.setItemInMainHand(handItem, handItem instanceof ItemDataDriven);
                 } else {
                     log.debug("Tried to set item {} but {} had item {} in their hand slot", handItem.getId(), this.getName(), clone.getId());
                 }
@@ -1290,7 +1310,22 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     protected void handlePacket(BedrockPacket packet) {
         if (!this.inboundPackets.offer(packet)) {
             log.warn("Failed to enqueue inbound packet {} for player {}", packet.getClass().getSimpleName(), this.getName());
+            return;
         }
+        this.server.onInboundQueued(this);
+    }
+
+    /**
+     * Marks this player as waiting for the server's idle inbound handling.
+     *
+     * @return whether it was not marked yet, so the caller has to queue it
+     */
+    boolean claimInboundSignal() {
+        return this.inboundSignalled.compareAndSet(false, true);
+    }
+
+    void releaseInboundSignal() {
+        this.inboundSignalled.set(false);
     }
 
     protected void drainInboundPackets() {
@@ -2449,6 +2484,11 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     }
 
     @Override
+    public boolean isCollisionEnabled() {
+        return super.isCollisionEnabled() && !this.isSpectator();
+    }
+
+    @Override
     public void resetFallDistance() {
         super.resetFallDistance();
         if (this.inAirTicks != 0) {
@@ -3380,18 +3420,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      */
     public long getPing() {
         final Channel channel = this.session.getPeer().getChannel();
-        if (channel instanceof NetherNetChannel netherNet) {
-            return netherNet.getPing();
-        }
-        if (!(channel.parent() instanceof RakServerChannel rakServerChannel)) {
-            return -1;
-        }
-        var childChannel = rakServerChannel.getChildChannel(getSocketAddress());
-        if (childChannel == null) {
-            return -1;
-        }
-        var rakSessionCodec = childChannel.rakPipeline().get(RakSessionCodec.class);
-        return rakSessionCodec == null ? -1 : rakSessionCodec.getPing();
+        return channel instanceof NetherNetChannel netherNet ? netherNet.getPing() : -1;
     }
 
     public boolean sleepOn(Vector3 pos) {
@@ -4109,6 +4138,24 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     }
 
     /**
+     * The rules a melee attack by this player applies to its target: this player's attack abilities, and for a
+     * player target that it is in neither creative nor spectator mode and that PvP is on in the settings and in
+     * the level's game rule. Reach is not checked.
+     *
+     * @param target the entity this player would attack
+     * @return whether this player may attack it
+     */
+    public boolean canAttack(@NotNull Entity target) {
+        if (target instanceof Player targetPlayer) {
+            return this.getAdventureSettings().get(AdventureSettings.Type.ATTACK_PLAYERS)
+                    && !targetPlayer.isCreative() && !targetPlayer.isSpectator()
+                    && this.getServer().getSettings().gameplaySettings().pvp()
+                    && this.getLevel().getGameRules().getBoolean(GameRule.PVP);
+        }
+        return this.getAdventureSettings().get(AdventureSettings.Type.ATTACK_MOBS);
+    }
+
+    /**
      * Sends a chat message as this player. If the message begins with a / (forward-slash) it will be treated
      * as a command.
      *
@@ -4149,6 +4196,23 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
      *
      * @see #kick(PlayerKickEvent.Reason, String, String, boolean)
      */
+    /**
+     * Logs the first failure of a streak and kicks the player while failures keep repeating.
+     *
+     * @param cause what the tick threw
+     */
+    public void handleTickFailure(Throwable cause) {
+        int tick = this.server.getTick();
+        tickFailures = tick - lastTickFailure <= TICK_FAILURE_WINDOW ? tickFailures + 1 : 1;
+        lastTickFailure = tick;
+        if (tickFailures == 1) {
+            log.error("Error ticking player {}", getName(), cause);
+        } else if (tickFailures % MAX_TICK_FAILURES == 0) {
+            log.error("Kicking player {} after {} repeated tick failures", getName(), tickFailures, cause);
+            kick(PlayerKickEvent.Reason.UNKNOWN, "Internal server error", false);
+        }
+    }
+
     public boolean kick() {
         return this.kick("");
     }
@@ -6293,6 +6357,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     public int addWindow(@NotNull Inventory inventory) {
         Preconditions.checkNotNull(inventory);
         if (getTopWindow().isPresent() || inventoryOpen) return -1;
+        // a virtual inventory can queue up behind the closing one, anything else would get lost on the client
+        if (virtualContainerManager.isClosing() && !(inventory instanceof VirtualInventory)) return -1;
         if (this.windows.containsKey(inventory)) {
             return this.windows.get(inventory);
         }
@@ -6311,7 +6377,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         }
         for (int index : inventory.getContents().keySet()) {
             Item item = inventory.getUnclonedItem(index);
-            if (item instanceof ItemBundle bundle) {
+            if (item instanceof StorageItem bundle) {
                 if (bundle.hasNbt()) {
                     bundle.onChange(inventory);
                     inventory.sendSlot(index, this);
@@ -7928,7 +7994,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             this.playerHandle.getWindows().keySet().stream().filter(inv -> !(inv instanceof CreativeOutputInventory)).forEach(inventory -> {
                 for (int index : inventory.getContents().keySet()) {
                     Item item = inventory.getUnclonedItem(index);
-                    if (item instanceof ItemBundle bundle) {
+                    if (item instanceof StorageItem bundle) {
                         if (bundle.hasNbt()) {
                             bundle.onChange(inventory);
                             inventory.sendSlot(index, player);

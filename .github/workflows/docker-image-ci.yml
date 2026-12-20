@@ -2,10 +2,21 @@ name: Docker image CI
 
 on:
   push:
+    branches:
+      - stable
+      - beta
+      - r/**
+      - b/**
   pull_request:
+
+concurrency:
+  group: docker-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   build:
+    # Skips release PRs (beta into stable).
+    if: github.head_ref != 'beta' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-22.04
 
     steps:

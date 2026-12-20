@@ -2,6 +2,7 @@ package org.powernukkitx.network.process;
 
 import io.netty.channel.Channel;
 import io.netty.util.ReferenceCountUtil;
+import io.netty.util.concurrent.ScheduledFuture;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import lombok.AccessLevel;
 import lombok.Data;
@@ -110,6 +111,7 @@ public class PlayerSessionHolder {
 
     private static final long WARN_TIME_INTERVAL_IN_MS = 2000L;
     private static final long DISCONNECT_TIMEOUT_SECONDS = 10L;
+    static final int MAX_SPAWN_BACKLOG = 512;
 
     private final Object rateLimitLock = new Object();
     private volatile boolean disconnected = false;
@@ -238,6 +240,27 @@ public class PlayerSessionHolder {
         return this.session.getSocketAddress() instanceof InetSocketAddress inet ? inet.getAddress() : null;
     }
 
+    public boolean isAwaitingLogin() {
+        final SessionState current = this.state;
+        return current == SessionState.INITIAL
+            || current == SessionState.REQUESTED_NETWORK_SETTINGS
+            || current == SessionState.LOGIN;
+    }
+
+    public void startLoginDeadline(int timeoutSeconds) {
+        if (timeoutSeconds <= 0) {
+            return;
+        }
+        final Channel channel = this.session.getPeer().getChannel();
+        final ScheduledFuture<?> deadline = channel.eventLoop().schedule(() -> {
+            if (this.isAwaitingLogin() && this.session.isConnected()) {
+                log.debug("Closing {}: no login within {} seconds", this.session.getSocketAddress(), timeoutSeconds);
+                this.session.close("Login timed out");
+            }
+        }, timeoutSeconds, TimeUnit.SECONDS);
+        channel.closeFuture().addListener(_ -> deadline.cancel(false));
+    }
+
     public InternalPackManager getInternalPackManager() {
         if (this.internalPackManager == null) {
             this.internalPackManager = new InternalPackManager(this.session, Server.getInstance());
@@ -309,8 +332,6 @@ public class PlayerSessionHolder {
         packet.setMessages(new DisconnectPacketMessages(message, ""));
 
         this.session.sendPacketImmediately(packet);
-        // Same idea as BedrockServerSession#disconnect, which we can't use since it drops the reason:
-        // let the client read the message and leave first, then close whatever is still open.
         this.session.getPeer().getChannel().eventLoop().schedule(() -> {
             if (this.session.isConnected()) {
                 this.session.close(message);
@@ -332,10 +353,13 @@ public class PlayerSessionHolder {
         }
     }
 
+    /**
+     * Offers the client the packs it has to download.
+     */
     public void sendResourcePacksInfo(Server server) {
         final ResourcePacksInfoPacket infoPacket = new ResourcePacksInfoPacket();
 
-        for (final var resourcePack : server.getResourcePackManager().getResourceStack()) {
+        for (final var resourcePack : server.getResourcePackManager().getResourcePacks()) {
             final PackInfoData packInfoData = new PackInfoData();
             final PackIdVersion packIdVersion = new PackIdVersion();
 
@@ -503,6 +527,13 @@ public class PlayerSessionHolder {
      * level thread once the creation is done, in arrival order.
      */
     void deferUntilSpawned(BedrockPacket packet) {
+        if (this.spawnBacklog.size() >= MAX_SPAWN_BACKLOG) {
+            log.warn("{}: sent more than {} packets while its player was being created",
+                this.session.getSocketAddress(), MAX_SPAWN_BACKLOG);
+            this.spawnBacklog.clear();
+            this.disconnect(DisconnectFailReason.UNKNOWN, "Too many packets while joining");
+            return;
+        }
         this.spawnBacklog.add(packet);
         // The creation may have finished, and drained the backlog, while this packet was added
         if (!this.isSpawning()) {

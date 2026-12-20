@@ -95,6 +95,11 @@ public class EntitySnowGolem extends EntityGolem implements EntityInteractable {
     }
 
     @Override
+    public boolean isImmuneToFreezingEffect() {
+        return true;
+    }
+
+    @Override
     public String getOriginalName() {
         return "Snow Golem";
     }

@@ -9,6 +9,8 @@ permissions: {}
 jobs:
   check-title:
     name: Check Conventional Commits title
+    # Skips release PRs (beta into stable).
+    if: github.head_ref != 'beta' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
 
     steps:

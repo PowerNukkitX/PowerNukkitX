@@ -7,6 +7,7 @@ import org.powernukkitx.Server;
 import org.powernukkitx.event.inventory.ItemStackRequestActionEvent;
 import org.powernukkitx.event.player.PlayerTransferItemEvent;
 import org.powernukkitx.inventory.Inventory;
+import org.powernukkitx.inventory.VirtualInventory;
 import org.powernukkitx.inventory.fake.FakeInventory;
 import org.powernukkitx.inventory.request.*;
 import org.powernukkitx.item.Item;
@@ -91,6 +92,7 @@ public class ItemStackRequestHandler implements PacketHandler<ItemStackRequestPa
             ItemStackResponseInfo itemStackResponse = new ItemStackResponseInfo(ItemStackNetResult.SUCCESS, new ItemStackRequestId(request.getClientRequestId()), new ObjectArrayList<>());
             Map<ContainerEnumName, ItemStackResponseContainerInfo> responseContainerMap = new LinkedHashMap<>();
             Set<Inventory> affectedInventories = new LinkedHashSet<>();
+            boolean failed = false;
 
             for (int index = 0; index < actions.length; index++) {
                 ItemStackRequestAction action = actions[index];
@@ -106,26 +108,46 @@ public class ItemStackRequestHandler implements PacketHandler<ItemStackRequestPa
                 affectedInventories.addAll(resolveAffectedInventories(player, action));
 
                 ItemStackRequestActionEvent event = new ItemStackRequestActionEvent(player, action, context);
-                TransferItemEventCaller.call(event);
+                try {
+                    TransferItemEventCaller.call(event);
+                } catch (IllegalArgumentException e) {
+                    log.debug("Rejected item stack request action {} from {}", action.getType(), player.getName(), e);
+                    responses.add(new ItemStackResponseInfo(ItemStackNetResult.ERROR, new ItemStackRequestId(request.getClientRequestId()), new ObjectArrayList<>()));
+                    failed = true;
+                    break;
+                }
                 Server.getInstance().getPluginManager().callEvent(event);
 
                 Optional<Inventory> topWindow = player.getTopWindow();
                 if (topWindow.isPresent() && topWindow.get() instanceof FakeInventory fakeInventory) {
                     fakeInventory.handle(event);
+                } else if (topWindow.isPresent() && topWindow.get() instanceof VirtualInventory virtualInventory) {
+                    try {
+                        virtualInventory.handle(event);
+                    } catch (IllegalArgumentException e) {
+                        log.debug("Rejected item stack request action {} from {}", action.getType(), player.getName(), e);
+                        event.setCancelled(true);
+                    }
                 }
 
                 ActionResponse response;
-                if (event.getResponse() != null) {
-                    response = event.getResponse();
-                } else if (event.isCancelled()) {
+                try {
+                    if (event.getResponse() != null) {
+                        response = event.getResponse();
+                    } else if (event.isCancelled()) {
+                        response = context.error();
+                    } else {
+                        response = processor.handle(action, player, context);
+                    }
+                } catch (IllegalArgumentException e) {
+                    log.debug("Rejected item stack request action {} from {}", action.getType(), player.getName(), e);
                     response = context.error();
-                } else {
-                    response = processor.handle(action, player, context);
                 }
 
                 if (response != null) {
                     if (!response.ok()) {
                         responses.add(new ItemStackResponseInfo(ItemStackNetResult.ERROR, new ItemStackRequestId(request.getClientRequestId()), new ObjectArrayList<>()));
+                        failed = true;
                         break;
                     }
 
@@ -143,8 +165,10 @@ public class ItemStackRequestHandler implements PacketHandler<ItemStackRequestPa
             }
 
             resyncInventories(player, affectedInventories);
-            itemStackResponse.getContainers().addAll(responseContainerMap.values());
-            responses.add(itemStackResponse);
+            if (!failed) {
+                itemStackResponse.getContainers().addAll(responseContainerMap.values());
+                responses.add(itemStackResponse);
+            }
         }
 
         for (var r : responses) {

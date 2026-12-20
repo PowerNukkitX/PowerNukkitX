@@ -22,6 +22,7 @@ import org.powernukkitx.entity.data.human.Skin;
 import org.powernukkitx.event.entity.EntityDamageEvent;
 import org.powernukkitx.event.player.EntityFreezeEvent;
 import org.powernukkitx.item.Item;
+import org.powernukkitx.item.ItemArmor;
 import org.powernukkitx.item.ItemShield;
 import org.powernukkitx.level.format.IChunk;
 import org.powernukkitx.nbt.tag.CompoundTag;
@@ -216,8 +217,8 @@ public class EntityHuman extends EntityHumanType {
     public boolean entityBaseTick(int tickDiff) {
         boolean hasUpdate = super.entityBaseTick(tickDiff);
         //handle human entity freeze
-        var collidedWithPowderSnow = this.getTickCachedCollisionBlocks().stream().anyMatch(block -> block.getId().equals(Block.POWDER_SNOW));
-        if (this.getFreezingTicks() < 140 && collidedWithPowderSnow) {
+        boolean freezing = isFrozenByEffect() || this.getTickCachedCollisionBlocks().stream().anyMatch(block -> block.getId().equals(Block.POWDER_SNOW));
+        if (this.getFreezingTicks() < 140 && freezing) {
             if (getFreezingTicks() == 0) {//players sprinting in must be set to non-sprinting, unified to the default speed 0.1
                 this.setSprinting(false);
             }
@@ -227,14 +228,24 @@ public class EntityHuman extends EntityHumanType {
             if (!event.isCancelled()) {
                 this.setMovementSpeed((float) Math.max(0.05, getMovementSpeed() - 3.58e-4));
             }
-        } else if (this.getFreezingTicks() > 0 && !collidedWithPowderSnow) {
+        } else if (this.getFreezingTicks() > 0 && !freezing) {
             this.addFreezingTicks(-1);
             this.setMovementSpeed((float) Math.min(Player.DEFAULT_SPEED, getMovementSpeed() + 3.58e-4));//This magic number is to change the player's 0.05 speed within 140tick
         }
-        if (this.getFreezingTicks() == 140 && this.getLevel().getTick() % 40 == 0) {
+        if (this.getFreezingTicks() == 140 && !isWearingLeather() && this.getLevel().getTick() % 40 == 0) {
             this.attack(new EntityDamageEvent(this, EntityDamageEvent.DamageCause.FREEZING, getFrostbiteInjury()));
         }
         return hasUpdate;
+    }
+
+    // leather keeps the frost damage away, the slowdown still applies
+    private boolean isWearingLeather() {
+        for (Item armor : this.getInventory().getArmorContents()) {
+            if (armor instanceof ItemArmor && armor.getTier() == ItemArmor.WEARABLE_TIER_LEATHER) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

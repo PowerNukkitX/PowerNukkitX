@@ -133,7 +133,7 @@ public class SkinConverter {
 
         return Skin.of(
                 serialized.getID(),
-                serialized.getPlayFabID(),
+                orEmpty(serialized.getPlayFabID()),
                 serialized.getResourcePatch(),
                 toImageData(serialized.getImageData()),
                 animations,

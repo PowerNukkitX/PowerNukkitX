@@ -1,6 +1,7 @@
 package org.powernukkitx.block;
 
 import org.powernukkitx.Player;
+import org.powernukkitx.block.customblock.BlockDataDriven;
 import org.powernukkitx.block.customblock.CustomBlock;
 import org.powernukkitx.block.customblock.CustomBlockComponentBehavior;
 import org.powernukkitx.block.customblock.CustomBlockDefinition;
@@ -116,7 +117,31 @@ public abstract class Block extends Position implements Metadatable, AxisAligned
         } else {
             this.blockstate = this.getProperties().getDefaultState();
         }
+        initDefinition(definition);
+    }
 
+    /**
+     * Constructor for blocks whose properties belong to the instance rather than the class, so one
+     * class can back many identifiers, each with its own states. Unlike
+     * {@link #Block(BlockState, BlockDefinition)} it never calls {@link #getProperties()}, which lets a
+     * subclass answer that method from a field it only assigns after {@code super()} returns.
+     *
+     * @param blockState the state to take; null, or a state that does not belong to {@code properties},
+     *                   falls back to the default state
+     * @param properties the block's own state definition
+     * @param definition the definition backing the property getters, or null for {@link #DEFAULT_DEFINITION}
+     */
+    protected Block(@Nullable BlockState blockState, @NotNull BlockProperties properties, @Nullable BlockDefinition definition) {
+        super(0, 0, 0, null);
+        if (properties.containBlockState(blockState)) {
+            this.blockstate = blockState;
+        } else {
+            this.blockstate = properties.getDefaultState();
+        }
+        initDefinition(definition);
+    }
+
+    private void initDefinition(@Nullable BlockDefinition definition) {
         if (definition != null) {
             this.definition = definition;
         } else {
@@ -415,12 +440,32 @@ public abstract class Block extends Position implements Metadatable, AxisAligned
     }
 
     /**
+     * @return whether redstone wire on top of this block connects down its sides to wire one block lower
+     */
+    public boolean allowsWireToStepDown() {
+        return true;
+    }
+
+    /**
+     * @return the note block instruments this block sounds above or below a note block, or null when the
+     * vanilla instrument rules decide
+     */
+    public @Nullable BlockDataDriven.InstrumentSound getInstrumentSound() {
+        return null;
+    }
+
+    /**
      * Check if the above space is greater than 0.5 for chests
      *
      * @return Can chest be opened with the above space?
      */
     public boolean hasFreeSpaceAbove() {
         Block above = this.up();
+
+        if (above instanceof BlockDataDriven dataDriven
+                && dataDriven.getChestObstruction() != BlockDataDriven.ChestObstruction.SHAPE) {
+            return dataDriven.getChestObstruction() == BlockDataDriven.ChestObstruction.NEVER;
+        }
 
         if (above instanceof BlockSlab slab) {
             return slab.isOnTop();
@@ -823,16 +868,15 @@ public abstract class Block extends Position implements Metadatable, AxisAligned
         }
 
         double speedMultiplier = 1;
-        boolean hasConduitPower = false;
         boolean hasAquaAffinity = false;
         int hasteEffectLevel = 0;
         int miningFatigueLevel = 0;
 
         if (player != null) {
-            hasConduitPower = player.hasEffect(EffectType.CONDUIT_POWER);
             hasAquaAffinity = Optional.ofNullable(player.getInventory().getHelmet().getEnchantment(Enchantment.ID_WATER_WORKER)).map(Enchantment::getLevel).map(l -> l >= 1).orElse(false);
-            hasteEffectLevel = Optional.ofNullable(player.getEffect(EffectType.HASTE)).map(Effect::getAmplifier).orElse(0);
-            miningFatigueLevel = Optional.ofNullable(player.getEffect(EffectType.MINING_FATIGUE)).map(Effect::getAmplifier).orElse(0);
+            int conduitPowerLevel = Optional.ofNullable(player.getEffect(EffectType.CONDUIT_POWER)).map(Effect::getLevel).orElse(0);
+            hasteEffectLevel = Math.max(Optional.ofNullable(player.getEffect(EffectType.HASTE)).map(Effect::getLevel).orElse(0), conduitPowerLevel);
+            miningFatigueLevel = Optional.ofNullable(player.getEffect(EffectType.MINING_FATIGUE)).map(Effect::getLevel).orElse(0);
         }
 
         CompoundTag digger = item.getCustomItemComponent("minecraft:digger");
@@ -862,23 +906,19 @@ public abstract class Block extends Position implements Metadatable, AxisAligned
             }
         }
 
-        if (hasConduitPower) {
-            hasteEffectLevel = Integer.max(hasteEffectLevel, 2);
-        }
-
         if (hasteEffectLevel > 0) {
             speedMultiplier *= 1 + (0.2 * hasteEffectLevel);
         }
 
         if (miningFatigueLevel > 0) {
-            speedMultiplier /= Math.pow(miningFatigueLevel, 3);
+            speedMultiplier *= Math.pow(0.3, Math.min(miningFatigueLevel, 4));
         }
 
         seconds /= speedMultiplier;
 
         if (player != null) {
             if (player.isInsideOfWater() && !hasAquaAffinity) {
-                seconds *= hasConduitPower && blockHardness >= 0.5 ? 2.5 : 5;
+                seconds *= 5;
             }
         }
         return seconds;
@@ -1473,6 +1513,23 @@ public abstract class Block extends Position implements Metadatable, AxisAligned
     }
 
     public final boolean isBlockChangeAllowed(@Nullable Player player) {
+        return isBlockChangeAllowed(player, p -> matchesAdventureBlock(p.getInventory().getItemInMainHand(), "CanDestroy", getId()));
+    }
+
+    /**
+     * Checks placement at this position, including Allow and Deny blocks and the
+     * placing item's CanPlaceOn list in adventure mode.
+     *
+     * @param player the player placing the block
+     * @param item the item being placed
+     * @param target the block the player clicked
+     * @return whether the placement passes the block change checks
+     */
+    public final boolean isBlockPlacementAllowed(@NotNull Player player, @NotNull Item item, @NotNull Block target) {
+        return isBlockChangeAllowed(player, p -> matchesAdventureBlock(item, "CanPlaceOn", target.getId()));
+    }
+
+    private boolean isBlockChangeAllowed(@Nullable Player player, Predicate<Player> adventureCheck) {
         if (isBlockChangeAllowed()) {
             int height = (int) (this.getY() - 1);
             for (int i = height; i >= getLevel().getMinHeight(); i--) {
@@ -1485,32 +1542,38 @@ public abstract class Block extends Position implements Metadatable, AxisAligned
             }
             if (player == null) return true;
 
-            if(player.isAdventure()) {
-                Item itemInHand = player.getInventory().getItemInMainHand();
-                if(itemInHand.isNull()) return false;
+            return !player.isAdventure() || adventureCheck.test(player);
+        }
+        return player != null && player.isCreative() && player.isOp();
+    }
 
-                CompoundTag tag = (CompoundTag) itemInHand.getNbtEntry("CanDestroy");
-                boolean canBreak = false;
-                if (tag instanceof List<?> list) {
-                    for (Object v : list) {
-                        if (!(v instanceof String stringTag)) {
-                            continue;
-                        }
-                        Item entry = Item.get(stringTag);
-                        if (!entry.isNull() &&
-                                entry.getBlock().getId().equals(this.getId())) {
-                            canBreak = true;
-                            break;
-                        }
+    private static boolean matchesAdventureBlock(Item item, String tagName, String blockId) {
+        if (item.isNull() || !(item.getNbtEntry(tagName) instanceof ListTag<?> list)) {
+            return false;
+        }
+        for (Tag tag : list.getAll()) {
+            if (!(tag instanceof StringTag entry)) {
+                continue;
+            }
+            String id = entry.data.contains(":") ? entry.data : "minecraft:" + entry.data;
+            if (blockId.equals(id)) {
+                return true;
+            }
+            String registeredId = Registries.BLOCK.findRegisteredIdentifier(id);
+            if (registeredId == null) {
+                Item legacyItem = Item.get(id, 0, 1, null, false);
+                if (!legacyItem.isNull()) {
+                    Block legacyBlock = legacyItem.getBlock();
+                    if (!legacyBlock.isAir()) {
+                        registeredId = legacyBlock.getId();
                     }
                 }
-
-                return canBreak;
-            } else {
+            }
+            if (blockId.equals(registeredId)) {
                 return true;
             }
         }
-        return player != null && player.isCreative() && player.isOp();
+        return false;
     }
 
     /**

@@ -144,7 +144,7 @@ public class ItemRuntimeIdRegistry implements IRegistry<String, Integer, Integer
         // itemPalette
         out.writeInt(itemPalette.readableBytes());
         final byte[] data = new byte[itemPalette.readableBytes()];
-        itemPalette.readBytes(data);
+        itemPalette.getBytes(itemPalette.readerIndex(), data);
         out.write(data);
     }
 
@@ -162,9 +162,9 @@ public class ItemRuntimeIdRegistry implements IRegistry<String, Integer, Integer
             ITEMDATA.add(new ItemData(in.readUTF(), in.readInt(), in.readInt(), in.readBoolean()));
         }
         ITEM_DATA_CHANGES.incrementAndGet();
-        int palLen = in.readInt();
-        itemPalette = Unpooled.buffer();
-        itemPalette.readBytes(palLen);
+        final byte[] palette = new byte[in.readInt()];
+        in.readFully(palette);
+        itemPalette = Unpooled.wrappedBuffer(palette);
     }
 
     @Override
@@ -199,6 +199,28 @@ public class ItemRuntimeIdRegistry implements IRegistry<String, Integer, Integer
         } else {
             throw new RegisterException("The item: " + entry.identifier + " runtime id has been registered!");
         }
+    }
+
+    /**
+     * Replaces the entry of an identifier already registered through
+     * {@link #registerCustomRuntimeItem(RuntimeEntry)}, so the item sent to clients under that identifier
+     * changes - from a block's item form to a component-based item, for instance - while existing
+     * references by identifier keep working.
+     *
+     * @throws RegisterException when nothing is registered under the identifier
+     */
+    public void replaceCustomRuntimeItem(RuntimeEntry entry) throws RegisterException {
+        RuntimeEntry previous = CUSTOM_REGISTRY.get(entry.identifier);
+        if (previous == null) {
+            throw new RegisterException("The item: " + entry.identifier + " has no runtime id to replace!");
+        }
+        CUSTOM_REGISTRY.put(entry.identifier, entry);
+        ID2NAME.remove(previous.runtimeId());
+        ID2NAME.put(entry.runtimeId(), entry.identifier);
+        ITEMDATA.removeIf(data -> data.identifier().equals(entry.identifier));
+        int version = entry.isComponent ? ItemVersionResolver.DATA_DRIVEN : ItemVersionResolver.NONE;
+        ITEMDATA.add(new ItemData(entry.identifier, entry.runtimeId, version, entry.isComponent));
+        ITEM_DATA_CHANGES.incrementAndGet();
     }
 
     public class ItemVersionResolver {

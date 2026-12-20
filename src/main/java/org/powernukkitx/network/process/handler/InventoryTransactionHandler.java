@@ -25,6 +25,7 @@ import org.powernukkitx.item.ItemBlock;
 import org.powernukkitx.item.ItemFireworkRocket;
 import org.powernukkitx.item.ItemMace;
 import org.powernukkitx.item.ItemSpear;
+import org.powernukkitx.item.customitem.ItemDataDriven;
 import org.powernukkitx.item.enchantment.Enchantment;
 import org.powernukkitx.level.GameRule;
 import org.powernukkitx.level.Sound;
@@ -308,8 +309,7 @@ public class InventoryTransactionHandler implements PacketHandler<InventoryTrans
         }
         Block target = player.level.getBlock(blockVector.asVector3());
         Block block = target.getSide(BlockFace.fromIndex(transaction.getFace()));
-        player.level.sendBlocks(new Player[]{player}, new Block[]{target, block}, UpdateBlockPacket.FLAG_ALL_PRIORITY);
-        player.level.sendBlocks(new Player[]{player}, new Block[]{target.getLevelBlockAtLayer(1), block.getLevelBlockAtLayer(1)}, UpdateBlockPacket.FLAG_ALL_PRIORITY, 1);
+        player.level.resyncBlocksFor(player, target, block);
     }
 
     private void handleUseItem(@NotNull PlayerHandle playerHandle, @NotNull ItemUseInventoryTransaction transaction) {
@@ -476,6 +476,10 @@ public class InventoryTransactionHandler implements PacketHandler<InventoryTrans
                     return;
                 }
 
+                if (item instanceof ItemDataDriven dataDriven) {
+                    dataDriven.pierce(player);
+                    return;
+                }
                 if (!(item instanceof ItemSpear spear)) {
                     return;
                 }

@@ -90,9 +90,9 @@ public final class DispenseBehaviorRegister {
 
         registerBehavior(BlockID.TNT, new TNTDispenseBehavior());
         registerBehavior(ItemID.ARROW, new ArrowDispenseBehavior());
-        //TODO: spectral arrow
         registerBehavior(ItemID.EGG, new ProjectileDispenseBehavior(EntityID.EGG));
         registerBehavior(ItemID.SNOWBALL, new ProjectileDispenseBehavior(EntityID.SNOWBALL));
+        registerBehavior(ItemID.ICE_BALL, new ProjectileDispenseBehavior(EntityID.ICE_BALL));
         registerBehavior(ItemID.WIND_CHARGE, new ProjectileDispenseBehavior(EntityID.WIND_CHARGE_PROJECTILE));
         registerBehavior(ItemID.FIRE_CHARGE, new ProjectileDispenseBehavior(EntityID.SMALL_FIREBALL) {
             @Override
