@@ -1542,12 +1542,8 @@ public class Level implements Metadatable, LiquidUpdateAccess {
     }
 
     public ChunkLoader[] getChunkLoaders(int chunkX, int chunkZ) {
-        long index = Level.chunkHash(chunkX, chunkZ);
-        if (this.chunkLoaders.containsKey(index)) {
-            return this.chunkLoaders.get(index).values().toArray(ChunkLoader.EMPTY_ARRAY);
-        } else {
-            return ChunkLoader.EMPTY_ARRAY;
-        }
+        Map<Integer, ChunkLoader> loaders = this.chunkLoaders.get(Level.chunkHash(chunkX, chunkZ));
+        return loaders == null ? ChunkLoader.EMPTY_ARRAY : loaders.values().toArray(ChunkLoader.EMPTY_ARRAY);
     }
 
     public void addChunkPacket(int chunkX, int chunkZ, BedrockPacket packet) {
@@ -1574,9 +1570,8 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             } else {
                 this.loaderCounter.put(hash, this.loaderCounter.get(hash) + 1);
             }
+            this.cancelUnloadChunkRequest(index);
         }
-
-        this.cancelUnloadChunkRequest(chunkX, chunkZ);
 
         if (autoLoad) {
             this.loadChunk(chunkX, chunkZ);
@@ -1587,15 +1582,10 @@ public class Level implements Metadatable, LiquidUpdateAccess {
         int loaderId = loader.getLoaderId();
         long chunkHash = Level.chunkHash(chunkX, chunkZ);
 
-        boolean becameEmpty;
         synchronized (this.loaders) {
             Map<Integer, ChunkLoader> chunkLoadersIndex = this.chunkLoaders.get(chunkHash);
             if (chunkLoadersIndex == null || chunkLoadersIndex.remove(loaderId) == null) {
                 return false;
-            }
-            becameEmpty = chunkLoadersIndex.isEmpty();
-            if (becameEmpty) {
-                this.chunkLoaders.remove(chunkHash);
             }
 
             int count = this.loaderCounter.get(loaderId) - 1;
@@ -1605,8 +1595,13 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             } else {
                 this.loaderCounter.put(loaderId, count);
             }
+
+            if (!chunkLoadersIndex.isEmpty()) {
+                return true;
+            }
+            this.chunkLoaders.remove(chunkHash);
+            return this.unloadChunkRequest(chunkX, chunkZ, isSafeUnload);
         }
-        return !becameEmpty || this.unloadChunkRequest(chunkX, chunkZ, isSafeUnload);
     }
 
     public boolean unregisterChunkLoader(ChunkLoader loader, int chunkX, int chunkZ) {
