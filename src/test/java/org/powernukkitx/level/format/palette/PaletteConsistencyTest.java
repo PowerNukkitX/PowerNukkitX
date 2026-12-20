@@ -130,18 +130,38 @@ public class PaletteConsistencyTest {
     }
 
     @Test
-    void emptyBlockPaletteSurvivesPersistentStorageAndFirstWrite() {
-        BlockPalette original = new BlockPalette(states[0], BitArrayVersion.V2);
+    void newSectionStartsWithSingletonBlockLayers() {
+        ChunkSection section = new ChunkSection((byte) 0);
+        for (BlockPalette layer : section.blockLayer()) {
+            Assertions.assertEquals(BitArrayVersion.V0, layer.bitArray.version());
+            Assertions.assertEquals(states[0], layer.get(0));
+        }
+    }
+
+    @Test
+    void singletonPaletteGrowsOnFirstDistinctWrite() {
+        BlockPalette palette = new BlockPalette(states[0], BitArrayVersion.V0);
+        palette.set(0, states[0]);
+        Assertions.assertEquals(BitArrayVersion.V0, palette.bitArray.version());
+
+        palette.set(ChunkSection.SIZE - 1, states[1]);
+        Assertions.assertNotEquals(BitArrayVersion.V0, palette.bitArray.version());
+        for (int i = 0; i < ChunkSection.SIZE; i++) {
+            Assertions.assertEquals(i == ChunkSection.SIZE - 1 ? states[1] : states[0], palette.get(i));
+        }
+    }
+
+    @Test
+    void uniformBlockPaletteReloadsAsSingleton() {
+        BlockPalette original = new BlockPalette(states[0], BitArrayVersion.V0);
         ByteBuf buf = Unpooled.buffer();
         try {
             original.writeToStoragePersistent(buf, BlockState::getBlockStateTag);
             BlockPalette restored = new BlockPalette(states[1]);
             restored.readFromStoragePersistent(buf, Registries.BLOCKSTATE::get);
             Assertions.assertFalse(buf.isReadable());
-            Assertions.assertSame(original.bitArray, restored.bitArray);
-            for (int i = 0; i < ChunkSection.SIZE; i++) {
-                Assertions.assertEquals(states[0], restored.get(i));
-            }
+            Assertions.assertEquals(BitArrayVersion.V0, restored.bitArray.version());
+            Assertions.assertEquals(states[0], restored.get(0));
 
             restored.set(ChunkSection.SIZE - 1, states[1]);
             buf.clear();
@@ -149,30 +169,13 @@ public class PaletteConsistencyTest {
             BlockPalette reloaded = new BlockPalette(states[1]);
             reloaded.readFromStoragePersistent(buf, Registries.BLOCKSTATE::get);
             Assertions.assertFalse(buf.isReadable());
+            Assertions.assertNotEquals(BitArrayVersion.V0, reloaded.bitArray.version());
             for (int i = 0; i < ChunkSection.SIZE; i++) {
                 Assertions.assertEquals(i == ChunkSection.SIZE - 1 ? states[1] : states[0], reloaded.get(i));
             }
         } finally {
             buf.release();
         }
-    }
-
-    @Test
-    void equalityAndHashAgreeAcrossZeroStorageRepresentations() {
-        Palette<Integer> lazy = new Palette<>(0);
-        Palette<Integer> other = new Palette<>(0);
-        Palette<Integer> dense = new Palette<>(0);
-        lazy.paletteIndexFor(1);
-        other.paletteIndexFor(1);
-        dense.set(0, 1);
-        Assertions.assertNotEquals(lazy, dense);
-        Assertions.assertNotEquals(dense, lazy);
-        dense.set(0, 0);
-        Assertions.assertEquals(lazy, other);
-        Assertions.assertEquals(lazy, dense);
-        Assertions.assertEquals(dense, lazy);
-        Assertions.assertEquals(lazy.hashCode(), dense.hashCode());
-        Assertions.assertEquals(lazy.hashCode(), other.hashCode());
     }
 
     @Test

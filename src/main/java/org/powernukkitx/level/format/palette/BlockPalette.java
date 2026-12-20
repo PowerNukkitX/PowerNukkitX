@@ -11,7 +11,6 @@ import org.powernukkitx.utils.random.NukkitRandom;
 import io.netty.buffer.ByteBuf;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
-import org.cloudburstmc.protocol.common.util.VarInts;
 
 import java.util.Arrays;
 import java.util.List;
@@ -229,12 +228,7 @@ public class BlockPalette extends Palette<BlockState> {
             write = obfuscatePalette;
         }
 
-        write.ensureWordCapacity(byteBuf, MAX_VARINT_BYTES);
-        byteBuf.writeByte(getPaletteHeader(write.bitArray.version(), true));
-        for (int word : write.bitArray.words()) byteBuf.writeIntLE(word);
-        this.bitArray.writeSizeToNetwork(byteBuf, write.palette.size());
-        for (BlockState value : write.palette)
-            VarInts.writeInt(byteBuf, serializer.serialize(value));
+        write.writeToNetwork(byteBuf, serializer);
     }
 
     public void setNeedReObfuscate() {
