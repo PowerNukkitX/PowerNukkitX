@@ -48,7 +48,11 @@ public class EnchantInventory extends ContainerInventory implements BlockEntityI
                     List<ItemEnchantOption> options = EnchantmentHelper.getEnchantOptions(this.getHolder(), this.getFirst(), viewer.getEnchantmentSeed());
 
                     PlayerEnchantOptionsRequestEvent event = new PlayerEnchantOptionsRequestEvent(viewer, this, options);
-                    if (!event.isCancelled() && !event.getOptions().isEmpty()) {
+                    viewer.getServer().getPluginManager().callEvent(event);
+                    if (event.isCancelled() || event.getOptions().isEmpty()) {
+                        viewer.clearEnchantOptions();
+                    } else {
+                        viewer.setEnchantOptions(event.getOptions());
                         final PlayerEnchantOptionsPacket pk = new PlayerEnchantOptionsPacket();
                         pk.getOptions().addAll(event.getOptions());
                         viewer.sendPacket(pk);
@@ -56,6 +60,7 @@ public class EnchantInventory extends ContainerInventory implements BlockEntityI
                 }
             } else {
                 for (final Player viewer : this.getViewers()) {
+                    viewer.clearEnchantOptions();
                     PlayerEnchantOptionsPacket pk = new PlayerEnchantOptionsPacket();
                     viewer.sendPacket(pk);
                 }
@@ -72,6 +77,7 @@ public class EnchantInventory extends ContainerInventory implements BlockEntityI
     @Override
     public void onClose(Player who) {
         super.onClose(who);
+        who.clearEnchantOptions();
         Item[] drops = new Item[]{getItem(0), getItem(1)};
         drops = who.getInventory().addItem(drops);
         for (Item drop : drops) {
