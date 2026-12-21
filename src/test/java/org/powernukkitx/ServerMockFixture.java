@@ -120,6 +120,7 @@ public final class ServerMockFixture {
         } catch (IllegalAccessException e) {
             throw new IllegalStateException(e);
         }
+        Registries.DIMENSION.init();
 
         final File settingsFile = new File("nukkit_fixture_" + ProcessHandle.current().pid() + ".yml");
         Runtime.getRuntime().addShutdownHook(new Thread(() -> FileUtils.deleteQuietly(settingsFile)));
