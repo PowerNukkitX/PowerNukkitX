@@ -982,13 +982,13 @@ public class Server {
                 long seed = LevelConfig.GeneratorConfig.randomSeed();
                 generatorConfig.put(0,
                     new LevelConfig.GeneratorConfig("normal", seed, false, LevelConfig.AntiXrayMode.LOW, true,
-                        DimensionEnum.OVERWORLD.getDimensionData(), Collections.emptyMap()));
+                        DimensionEnum.OVERWORLD.getName(), Collections.emptyMap()));
                 generatorConfig.put(1,
                     new LevelConfig.GeneratorConfig("nether", seed, false, LevelConfig.AntiXrayMode.LOW, true,
-                        DimensionEnum.NETHER.getDimensionData(), Collections.emptyMap()));
+                        DimensionEnum.NETHER.getName(), Collections.emptyMap()));
                 generatorConfig.put(2,
                     new LevelConfig.GeneratorConfig("the_end", seed, false, LevelConfig.AntiXrayMode.LOW, true,
-                        DimensionEnum.THE_END.getDimensionData(), Collections.emptyMap()));
+                        DimensionEnum.THE_END.getName(), Collections.emptyMap()));
                 LevelConfig levelConfig = new LevelConfig("leveldb", true, generatorConfig);
                 this.generateLevel(levelFolder, levelConfig);
             }
@@ -3438,11 +3438,11 @@ public class Server {
             long seed = System.currentTimeMillis();
 
             map.put(0, new LevelConfig.GeneratorConfig("normal", seed, false, LevelConfig.AntiXrayMode.LOW, true,
-                DimensionEnum.OVERWORLD.getDimensionData(), Collections.emptyMap()));
+                DimensionEnum.OVERWORLD.getName(), Collections.emptyMap()));
             map.put(1, new LevelConfig.GeneratorConfig("nether", seed, false, LevelConfig.AntiXrayMode.LOW, true,
-                DimensionEnum.NETHER.getDimensionData(), Collections.emptyMap()));
+                DimensionEnum.NETHER.getName(), Collections.emptyMap()));
             map.put(2, new LevelConfig.GeneratorConfig("the_end", seed, false, LevelConfig.AntiXrayMode.LOW, true,
-                DimensionEnum.THE_END.getDimensionData(), Collections.emptyMap()));
+                DimensionEnum.THE_END.getName(), Collections.emptyMap()));
             levelConfig = new LevelConfig(provider.getName(), true, map);
             try {
                 config.createNewFile();

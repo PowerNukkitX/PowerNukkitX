@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
+import org.powernukkitx.registry.Registries;
 
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
@@ -28,9 +29,12 @@ public class LevelConfig {
         boolean enableAntiXray = false;
         AntiXrayMode antiXrayMode = AntiXrayMode.LOW;
         boolean preDeobfuscate = true;
-        DimensionData dimensionData;
+        String dimension;
         Map<String, Object> preset;
 
+        public DimensionData dimensionData() {
+            return Registries.DIMENSION.getByName(dimension);
+        }
         public static Long randomSeed() {
             return ThreadLocalRandom.current().nextLong(Long.MIN_VALUE, Long.MAX_VALUE);
         }

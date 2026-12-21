@@ -1,10 +1,12 @@
 package org.powernukkitx.migration;
 
+import com.google.gson.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import org.iq80.leveldb.DB;
 import org.iq80.leveldb.WriteBatch;
 import org.powernukkitx.Server;
 import org.powernukkitx.level.DimensionData;
+import org.powernukkitx.level.DimensionEnum;
 import org.powernukkitx.level.format.IChunk;
 import org.powernukkitx.level.format.LevelConfig;
 import org.powernukkitx.level.format.LevelProvider;
@@ -33,6 +35,7 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -148,10 +151,18 @@ public final class MigrationService {
         if (!Files.isRegularFile(configPath) && !levelDBWorld) return false;
 
         LevelConfig levelConfig;
+        JsonObject configJson = null;
+        boolean configMigrated = false;
         try {
-            levelConfig = Files.isRegularFile(configPath)
-                    ? JSONUtils.from(configPath.toFile(), LevelConfig.class)
-                    : server.getLevelConfig(worldName);
+            if (Files.isRegularFile(configPath)) {
+                configJson = JSONUtils.from(configPath.toFile(), JsonObject.class);
+                if (configJson != null) {
+                    configMigrated = migrateDimensionReferences(configJson);
+                }
+                levelConfig = configJson == null ? null : JSONUtils.from(configJson.toString(), LevelConfig.class);
+            } else {
+                levelConfig = server.getLevelConfig(worldName);
+            }
         } catch (Exception e) {
             throw new IOException("Failed to read level configuration for world \"" + worldName + "\"", e);
         }
@@ -168,10 +179,31 @@ public final class MigrationService {
         }
 
         try {
+            if (configMigrated) {
+                Files.writeString(configPath, JSONUtils.toPretty(configJson));
+            }
             return migrateLevelDBWorld(worldPath, levelConfig, serverDataDB, levelDBStorageExists, uniqueIdAssigner);
         } catch (Exception e) {
             throw new IOException("Mandatory storage migration failed for world \"" + worldName + "\"", e);
         }
+    }
+
+    static boolean migrateDimensionReferences(JsonObject config) {
+        JsonObject generators = config.getAsJsonObject("generators");
+        if (generators == null) return false;
+
+        boolean changed = false;
+        for (var entry : generators.entrySet()) {
+            if (!entry.getValue().isJsonObject()) continue;
+            JsonObject generator = entry.getValue().getAsJsonObject();
+            var inline = generator.get("dimensionData");
+            if (inline == null || inline.isJsonNull()) continue;
+
+            generator.add("dimension", inline.getAsJsonObject().get("dimensionName"));
+            generator.remove("dimensionData");
+            changed = true;
+        }
+        return changed;
     }
 
     private boolean migrateLevelDBWorld(
@@ -181,13 +213,15 @@ public final class MigrationService {
             boolean levelDBStorageExists,
             BiConsumer<UUID, CompoundTag> uniqueIdAssigner
     ) throws IOException {
-        if (levelConfig.generators() == null || levelConfig.generators().size() == 0) {
+        if (levelConfig.generators() == null || levelConfig.generators().isEmpty()) {
             throw new IOException("Stage configuration failed: world contains no configured dimensions");
         }
 
         Map<Integer, LevelConfig.GeneratorConfig> generatorsByDimension = new HashMap<>();
         for (LevelConfig.GeneratorConfig generatorConfig : levelConfig.generators().values()) {
-            if (generatorConfig == null || generatorConfig.dimensionData() == null) {
+            if (Arrays.stream(DimensionEnum.values()).noneMatch(dim -> dim.getName().equals(generatorConfig.dimension()))) continue;
+
+            if (generatorConfig == null || generatorConfig.dimension() == null) {
                 throw new IOException("Stage configuration failed: world contains an invalid dimension configuration");
             }
 

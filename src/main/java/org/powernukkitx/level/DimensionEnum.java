@@ -24,4 +24,8 @@ public enum DimensionEnum {
     public DimensionData getDimensionData() {
         return this.dimensionData;
     }
+
+    public String getName() {
+        return getDimensionData().getDimensionName();
+    }
 }

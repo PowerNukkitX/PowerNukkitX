@@ -67,6 +67,19 @@ public final class DimensionRegistry implements IRegistry<Integer, DimensionData
     }
 
     /**
+     * Looks up a dimension by its case-sensitive namespaced identifier.
+     *
+     * @param name registry identifier
+     * @return the dimension data, or null if the name is unregistered
+     */
+    public synchronized @Nullable DimensionData getByName(@NotNull String name) {
+        for (DimensionData dimension : REGISTRY.values()) {
+            if (name.equals(dimension.getDimensionName())) return dimension;
+        }
+        return null;
+    }
+
+    /**
      * Compacts the dimension lookup table after registration.
      */
     @Override
