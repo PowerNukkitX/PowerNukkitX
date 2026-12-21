@@ -15,6 +15,7 @@ import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
 import org.cloudburstmc.protocol.bedrock.data.*;
 import org.cloudburstmc.protocol.bedrock.data.camera.CameraAimAssistPresetPacketOperation;
+import org.cloudburstmc.protocol.bedrock.data.definitions.DimensionDefinition;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.definitions.SimpleItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemVersion;
@@ -653,6 +654,10 @@ public class PlayerSessionHolder {
 
         this.sendEncoded(StaticPacket.VOXEL_SHAPES);
         this.sendEncoded(StaticPacket.JIGSAW_STRUCTURES);
+        var dimensionPacket = Registries.DIMENSION.getPacket();
+        if (dimensionPacket != null) {
+            this.sendEncoded(StaticPacket.DIMENSION_DATA);
+        }
         this.sendStartGame(server);
 
         for (SyncActorPropertyPacket syncActorPropertyPacket : EntityProperty.getEntityPropertyCache()) {
@@ -837,6 +842,7 @@ public class PlayerSessionHolder {
     private enum StaticPacket {
         VOXEL_SHAPES(true, VoxelShapeRegistry::getPACKET),
         JIGSAW_STRUCTURES(true, Registries.STRUCTURE::getJigsawStructureData),
+        DIMENSION_DATA(false, Registries.DIMENSION::getPacket),
         ITEM_REGISTRY(true, PlayerSessionHolder::itemRegistryCache, () -> 0L, () -> null, PlayerSessionHolder::itemRegistryPacket),
         BIOME_DEFINITIONS(false, () -> Registries.BIOME, Registries.BIOME::getBiomeDefinitionListFingerprint, () -> null,
             Registries.BIOME::getBiomeDefinitionListPacket),

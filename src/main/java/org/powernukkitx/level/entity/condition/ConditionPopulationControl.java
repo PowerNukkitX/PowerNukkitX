@@ -8,6 +8,7 @@ import org.powernukkitx.entity.mob.EntityPillager;
 import org.powernukkitx.entity.passive.EntityAnimal;
 import org.powernukkitx.level.Level;
 import lombok.AllArgsConstructor;
+import org.powernukkitx.math.NukkitMath;
 
 import java.util.Map;
 
@@ -29,7 +30,7 @@ public class ConditionPopulationControl extends Condition {
         int chunkX = block.getChunkX();
         int chunkZ = block.getChunkZ();
         boolean surface = block.getY() >= block.getLevel().getHeightMap(block.getFloorX(), block.getFloorZ());
-        int densityCap = category.densityCap[surface ? 0 : 1][level.getDimension()];
+        int densityCap = category.densityCap[surface ? 0 : 1][NukkitMath.clamp(level.getDimension(), 0, 2)]; //ToDo: Custom Dimensions
         if (densityCap <= 0) return false;
         int entityDensity = 0;
         for(int x = -4; x <= 4; x++) {

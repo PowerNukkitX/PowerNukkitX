@@ -13,6 +13,7 @@ public final class Registries {
     public static final BiomeRegistry BIOME = new BiomeRegistry();
     public static final FuelRegistry FUEL = new FuelRegistry();
     public static final GeneratorRegistry GENERATOR = new GeneratorRegistry();
+    public static final DimensionRegistry DIMENSION = new DimensionRegistry();
     public static final GenerateStageRegistry GENERATE_STAGE = new GenerateStageRegistry();
     public static final PopulatorRegistry POPULATOR = new PopulatorRegistry();
     public static final GenerateFeatureRegistry GENERATE_FEATURE = new GenerateFeatureRegistry();

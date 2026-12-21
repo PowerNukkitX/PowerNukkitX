@@ -206,6 +206,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
     public static final int DIMENSION_OVERWORLD = 0;
     public static final int DIMENSION_NETHER = 1;
     public static final int DIMENSION_THE_END = 2;
+    public static final int DIMENSION_MIN_CUSTOM = 1000;
     public static final int MAX_BLOCK_CACHE = 512; // Lower values use less memory
     private static final int LCG_CONSTANT = 1013904223;
     public static int COMPRESSION_LEVEL = 8;
@@ -606,7 +607,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
         this.endDragonFight = levelDBProvider != null && levelProvider.isTheEnd() ? new EndDragonFight(this, levelDBProvider.getStorage()) : null;
 
         //to be changed later as the Dim0 will be deleted to be put in a config.json file of the world
-        log.info(this.server.getLanguage().tr("nukkit.level.preparing", TextFormat.GREEN + levelProvider.getName() + TextFormat.RESET));
+        log.info(this.server.getLanguage().tr("nukkit.level.preparing", TextFormat.GREEN + name + TextFormat.RESET));
         levelProvider.updateLevelName(name);
         if (this.generator instanceof BiomedGenerator biomedGenerator) {
             this.biomePicker = biomedGenerator.createBiomePicker(this);
@@ -7328,7 +7329,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
     }
 
     public String getName() {
-        return this.requireProvider().getName();
+        return this.name;
     }
 
     public String getFolderPath() {

@@ -1,0 +1,112 @@
+package org.powernukkitx.registry;
+
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import org.cloudburstmc.protocol.bedrock.packet.DimensionDataPacket;
+import org.jetbrains.annotations.ApiStatus;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import org.powernukkitx.Server;
+import org.powernukkitx.level.DimensionData;
+import org.powernukkitx.level.DimensionEnum;
+import org.powernukkitx.level.Level;
+import org.powernukkitx.network.process.NetworkState;
+
+import java.util.Comparator;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * Server-wide dimension definitions. Custom dimensions are registered before worlds load.
+ */
+public final class DimensionRegistry implements IRegistry<Integer, DimensionData, DimensionData> {
+    private final Int2ObjectOpenHashMap<DimensionData> REGISTRY = new Int2ObjectOpenHashMap<>();
+    private volatile DimensionDataPacket packet;
+
+    /**
+     * Initializes the three vanilla dimensions. Repeated calls preserve custom definitions.
+     */
+    @Override
+    public synchronized void init() {
+        try {
+            for (DimensionEnum dimension : DimensionEnum.values()) {
+                DimensionData data = dimension.getDimensionData();
+                register(data.getDimensionId(), data);
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Registers a custom dimension during plugin STARTUP. An identical registration
+     * is accepted during plugin reload.
+     *
+     * @param id persistent ID, which must match the dimension's own ID
+     * @param dimension namespaced identifier, storage bounds and client settings
+     * @throws RegisterException if the ID differs or the definition cannot be registered
+     */
+    @Override
+    public synchronized void register(@NotNull Integer id, @NotNull DimensionData dimension) throws RegisterException {
+        if (Server.getInstance().getNetwork() != null) {
+            throw new RegisterException("You cannot register dimensions after startup.");
+        }
+        if (REGISTRY.putIfAbsent(id, dimension) != null) {
+            throw new RegisterException("This dimension has already been registered with the key: " + dimension.getDimensionId());
+        }
+    }
+
+    /**
+     * Looks up a vanilla or custom definition by its persistent numeric ID.
+     *
+     * @param id numeric dimension ID
+     * @return the registered storage geometry and presentation settings, or null if unknown
+     */
+    @Override
+    public synchronized @Nullable DimensionData get(@NotNull Integer id) {
+        return REGISTRY.get(id.intValue());
+    }
+
+    /**
+     * Compacts the dimension lookup table after registration.
+     */
+    @Override
+    public synchronized void trim() {
+        REGISTRY.trim();
+    }
+
+    /**
+     * Reloads the vanilla entries and retains custom definitions used by loaded worlds and clients.
+     */
+    @Override
+    public void reload() {
+        init();
+    }
+
+    /**
+     * @return an immutable snapshot of the custom definitions to send at login, sorted by numeric ID
+     */
+    public @NotNull Set<DimensionData> getCustomDefinitions() {
+        return REGISTRY.values().stream().filter(dimension -> dimension.getDimensionId() >= Level.DIMENSION_MIN_CUSTOM).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /**
+     * Rebuilds the dimension data packet with a snapshot of the registered custom dimensions.
+     */
+    public synchronized void rebuildPacket() {
+        DimensionDataPacket updated = new DimensionDataPacket();
+        REGISTRY.values().stream()
+                .filter(dimension -> dimension.getDimensionId() >= Level.DIMENSION_THE_END)
+                .sorted(Comparator.comparingInt(DimensionData::getDimensionId))
+                .map(DimensionData::toNetwork)
+                .forEachOrdered(updated.getDefinitions()::add);
+        packet = updated.getDefinitions().isEmpty() ? null : updated;
+    }
+
+    /**
+     * @return the shared, read-only login packet, or null when there are no custom dimensions
+     */
+    @ApiStatus.Internal
+    public @Nullable DimensionDataPacket getPacket() {
+        return packet;
+    }
+}

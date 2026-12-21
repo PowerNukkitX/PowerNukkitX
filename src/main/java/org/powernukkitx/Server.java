@@ -766,6 +766,7 @@ public class Server {
             Registries.BIOME.trim();
             Registries.FUEL.trim();
             Registries.GENERATOR.trim();
+            Registries.DIMENSION.trim();
             Registries.POPULATOR.trim();
             Registries.GENERATE_STAGE.trim();
             Registries.STRUCTURE.trim();
@@ -862,6 +863,7 @@ public class Server {
             pool);
         CompletableFuture<Void> fuelF = CompletableFuture.runAsync(Registries.FUEL::init, pool);
         CompletableFuture<Void> generatorF = CompletableFuture.runAsync(Registries.GENERATOR::init, pool);
+        CompletableFuture<Void> dimensionF = CompletableFuture.runAsync(Registries.DIMENSION::init, pool);
         CompletableFuture<Void> genStageF = CompletableFuture.runAsync(Registries.GENERATE_STAGE::init, pool);
         CompletableFuture<Void> populatorF = CompletableFuture.runAsync(Registries.POPULATOR::init, pool);
         CompletableFuture<Void> genFeatF = CompletableFuture.runAsync(Registries.GENERATE_FEATURE::init, pool);
@@ -903,7 +905,7 @@ public class Server {
             }, pool);
 
         return CompletableFuture.allOf(potionF, entityF, blockEntityF, itemRtIdF, biomeF,
-            fuelF, generatorF, genStageF, populatorF, genFeatF, structureF, structureSpawnOverrideF, effectF,
+            fuelF, generatorF, dimensionF, genStageF, populatorF, genFeatF, structureF, structureSpawnOverrideF, effectF,
             creativeF, recipeF, voxelF, disconnectF, trimF, professionF, miscF, dispenseF);
     }
 
@@ -1051,6 +1053,7 @@ public class Server {
             Registries.BIOME.reload();
             Registries.FUEL.reload();
             Registries.GENERATOR.reload();
+            Registries.DIMENSION.reload();
             Registries.GENERATE_STAGE.reload();
             Registries.POPULATOR.reload();
             Registries.GENERATE_FEATURE.reload();
@@ -1076,6 +1079,7 @@ public class Server {
             Registries.BIOME.trim();
             Registries.FUEL.trim();
             Registries.GENERATOR.trim();
+            Registries.DIMENSION.trim();
             Registries.GENERATE_STAGE.trim();
             Registries.EFFECT.trim();
             Registries.RECIPE.trim();
@@ -3486,7 +3490,7 @@ public class Server {
             String levelName = levelFolderName
                 + (generators.size() > 1 ? entry.getValue().dimensionData().getSuffix() : "");
             if (this.isLevelLoaded(levelName)) {
-                return true;
+                continue;
             }
             Level level;
             try {
