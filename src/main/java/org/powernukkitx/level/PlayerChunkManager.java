@@ -100,7 +100,7 @@ public final class PlayerChunkManager {
 
     public PlayerChunkManager(Player player) {
         this.player = player;
-        this.sentChunks = new LongOpenHashSet();
+        this.sentChunks = new SentChunkSet();
         this.inRadiusChunks = new LongOpenHashSet();
         this.chunkSendQueue = new LongArrayPriorityQueue(player.getViewDistance() * player.getViewDistance(), chunkDistanceAndFovComparator);
         this.chunkLoadingQueue = new Long2ObjectOpenHashMap<>(player.getViewDistance() * player.getViewDistance());
@@ -171,8 +171,14 @@ public final class PlayerChunkManager {
         chunkSendQueue.enqueue(Level.chunkHash(x, z));
     }
 
+    /**
+     * Whether the client has this chunk. Does not take this manager's monitor, which {@link #tick()}
+     * holds while it loads and sends chunks: callers are often on another thread
+     * ({@code Level.getChunkPlayers} for each block change or spawned entity). The set guards itself,
+     * see {@link SentChunkSet}.
+     */
     @ApiStatus.Internal
-    public synchronized boolean isSentChunk(long hash) {
+    public boolean isSentChunk(long hash) {
         return sentChunks.contains(hash);
     }
 
@@ -320,6 +326,57 @@ public final class PlayerChunkManager {
             }
         }
         keep.forEach(queue::enqueue);
+    }
+
+    /**
+     * The chunks sent to the client. Written only under this manager's monitor, read from any
+     * thread: each single operation takes the set's own monitor, so a lookup never sees a half-done
+     * insertion or rehash. Iterating still needs the manager's monitor, which keeps writers out for
+     * the whole loop.
+     */
+    private static final class SentChunkSet extends LongOpenHashSet {
+        @Override
+        public synchronized boolean add(long k) {
+            return super.add(k);
+        }
+
+        @Override
+        public synchronized boolean remove(long k) {
+            return super.remove(k);
+        }
+
+        @Override
+        public synchronized boolean contains(long k) {
+            return super.contains(k);
+        }
+
+        @Override
+        public synchronized void clear() {
+            super.clear();
+        }
+
+        @Override
+        public LongIterator iterator() {
+            LongIterator inner = super.iterator();
+            return new LongIterator() {
+                @Override
+                public boolean hasNext() {
+                    return inner.hasNext();
+                }
+
+                @Override
+                public long nextLong() {
+                    return inner.nextLong();
+                }
+
+                @Override
+                public void remove() {
+                    synchronized (SentChunkSet.this) {
+                        inner.remove();
+                    }
+                }
+            };
+        }
     }
 
     private void pruneLoadingQueueOutOfRadius() {
