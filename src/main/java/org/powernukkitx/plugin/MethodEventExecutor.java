@@ -158,13 +158,12 @@ public class MethodEventExecutor implements EventExecutor {
 
     private static Class<?> loadClass(ClassLoader loader, byte[] b) throws ClassNotFoundException, NoSuchMethodException, InvocationTargetException, IllegalAccessException, InaccessibleObjectException {
         Class<?> clazz;
-        java.lang.reflect.Method method;
-        if (defineClassMethodRef.get() == null) {
+        // Read once: the garbage collector can clear the weak reference between two reads
+        java.lang.reflect.Method method = defineClassMethodRef.get();
+        if (method == null) {
             var cls = Class.forName("java.lang.ClassLoader");
             method = cls.getDeclaredMethod("defineClass", String.class, byte[].class, int.class, int.class);
             defineClassMethodRef = new WeakReference<>(method);
-        } else {
-            method = defineClassMethodRef.get();
         }
         Objects.requireNonNull(method).setAccessible(true);
         try {
