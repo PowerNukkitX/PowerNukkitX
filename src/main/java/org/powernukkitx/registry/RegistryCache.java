@@ -288,7 +288,7 @@ public final class RegistryCache {
             String iconId = in.readUTF();
             int iconDmg = in.readInt();
             Item icon = iconId.isEmpty() ? Item.AIR : Item.get(iconId, iconDmg);
-            final CreativeGroupInfoPayload payload = new CreativeGroupInfoPayload();
+            final CreativeGroupInfoPayload payload = new CreativeItemRegistry.DistinctGroup();
             payload.setCreativeCategory(cats[catOrd]);
             payload.setName(name);
             payload.setGroupIconItem(icon.toNetwork());
