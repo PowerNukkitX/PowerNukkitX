@@ -7493,6 +7493,9 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             }
 
         for (Entity entity : this.entities.values()) {
+            if (entity instanceof Player) {
+                continue;
+            }
             if (!isChunkLoaded(entity.getChunkX(), entity.getChunkZ())) {
                 removeEntity(entity);
             }
