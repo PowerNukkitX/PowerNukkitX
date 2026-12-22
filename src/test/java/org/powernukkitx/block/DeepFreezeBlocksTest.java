@@ -74,6 +74,32 @@ class DeepFreezeBlocksTest {
     }
 
     @Test
+    void iciclesUseTheClientBox() {
+        Vector3 ceiling = new Vector3(14, 95, 14);
+        level.setBlock(ceiling, Block.get(BlockID.PACKED_ICE));
+        for (int i = 1; i <= 2; i++) {
+            Block at = level.getBlock(ceiling.down(i));
+            BlockIcicle icicle = new BlockIcicle();
+            icicle.position(at);
+            assertTrue(icicle.place(icicle.toItem(), at, at.up(), BlockFace.DOWN, 0, 0, 0, null));
+        }
+        // Boxes from Bedrock 1.26.70: frustum 4..12 (sixteenths) full height, hanging tip 5..11 from 5/16 up.
+        var frustum = level.getBlock(ceiling.down()).getCollisionBoundingBox();
+        assertEquals(14 + 4 / 16d, frustum.getMinX(), 1e-9);
+        assertEquals(14 + 12 / 16d, frustum.getMaxZ(), 1e-9);
+        assertEquals(94, frustum.getMinY(), 1e-9);
+        assertEquals(95, frustum.getMaxY(), 1e-9);
+        var tip = level.getBlock(ceiling.down(2)).getCollisionBoundingBox();
+        assertEquals(14 + 5 / 16d, tip.getMinX(), 1e-9);
+        assertEquals(14 + 11 / 16d, tip.getMaxX(), 1e-9);
+        assertEquals(93 + 5 / 16d, tip.getMinY(), 1e-9);
+        assertEquals(94, tip.getMaxY(), 1e-9);
+        // A player brushing past the side no longer counts as inside the ice.
+        assertFalse(tip.isVectorInside(14.2, 93.9, 14.5));
+        assertTrue(tip.isVectorInside(14.5, 93.9, 14.5));
+    }
+
+    @Test
     void olderStatesGetTheNewProperties() {
         int before = (1 << 24) | (26 << 16) | (60 << 8);
         NbtMap scaffolding = update("minecraft:scaffolding", before, NbtMap.builder()
