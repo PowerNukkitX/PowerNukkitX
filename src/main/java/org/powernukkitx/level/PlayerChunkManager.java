@@ -22,6 +22,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.LongPredicate;
 
 @Slf4j
 public final class PlayerChunkManager {
@@ -91,23 +92,21 @@ public final class PlayerChunkManager {
     //holds all chunk hash values to be sent this tick
     private final @NotNull LongOpenHashSet inRadiusChunks;
     private final int trySendChunkCountPerTick;
-    private final LongArrayPriorityQueue chunkSendQueue;
+    private final ChunkQueue chunkSendQueue;
     private final Long2ObjectOpenHashMap<CompletableFuture<IChunk>> chunkLoadingQueue;
-    private final LongArrayPriorityQueue chunkReadyToSend;
+    private final ChunkQueue chunkReadyToSend;
     private final LongOpenHashSet requeueScratch;
-    private final LongOpenHashSet pruneScratch;
     private long lastLoaderChunkPosHashed = Long.MAX_VALUE;
 
     public PlayerChunkManager(Player player) {
         this.player = player;
         this.sentChunks = new LongOpenHashSet();
         this.inRadiusChunks = new LongOpenHashSet();
-        this.chunkSendQueue = new LongArrayPriorityQueue(player.getViewDistance() * player.getViewDistance(), chunkDistanceAndFovComparator);
+        this.chunkSendQueue = new ChunkQueue(player.getViewDistance() * player.getViewDistance(), chunkDistanceAndFovComparator);
         this.chunkLoadingQueue = new Long2ObjectOpenHashMap<>(player.getViewDistance() * player.getViewDistance());
         this.trySendChunkCountPerTick = player.getChunkSendCountPerTick();
-        this.chunkReadyToSend = new LongArrayPriorityQueue(player.getViewDistance() * player.getViewDistance(), chunkDistanceAndFovComparator);
+        this.chunkReadyToSend = new ChunkQueue(player.getViewDistance() * player.getViewDistance(), chunkDistanceAndFovComparator);
         this.requeueScratch = new LongOpenHashSet();
-        this.pruneScratch = new LongOpenHashSet();
     }
 
     /**
@@ -306,20 +305,37 @@ public final class PlayerChunkManager {
         chunkReadyToSend.clear();
     }
 
-    private void pruneQueueOutOfRadius(LongArrayPriorityQueue queue, boolean unloadChunkLoader) {
-        if (queue.isEmpty()) return;
-        LongOpenHashSet keep = pruneScratch;
-        keep.clear();
-        while (!queue.isEmpty()) {
-            long chunkHash = queue.dequeueLong();
-            if (inRadiusChunks.contains(chunkHash)) {
-                keep.add(chunkHash);
-            } else if (unloadChunkLoader) {
+    private void pruneQueueOutOfRadius(ChunkQueue queue, boolean unloadChunkLoader) {
+        queue.retain(chunkHash -> {
+            if (inRadiusChunks.contains(chunkHash)) return true;
+            if (unloadChunkLoader) {
                 sentChunks.remove(chunkHash);
                 unloadChunkForPlayer(chunkHash);
             }
+            return false;
+        });
+    }
+
+    /**
+     * {@link LongArrayPriorityQueue} that can be filtered in place. Emptying it with
+     * {@code dequeueLong()} and refilling it is quadratic, since every dequeue scans the whole array
+     * for the smallest element. For the same reason dropping entries from the array cannot break the
+     * order.
+     */
+    static final class ChunkQueue extends LongArrayPriorityQueue {
+        ChunkQueue(int capacity, LongComparator comparator) {
+            super(capacity, comparator);
         }
-        keep.forEach(queue::enqueue);
+
+        void retain(LongPredicate keep) {
+            int kept = 0;
+            for (int i = 0; i < size; i++) {
+                long value = array[i];
+                if (keep.test(value)) array[kept++] = value;
+            }
+            size = kept;
+            firstIndexValid = false;
+        }
     }
 
     private void pruneLoadingQueueOutOfRadius() {
