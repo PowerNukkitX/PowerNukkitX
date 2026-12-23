@@ -41,9 +41,9 @@ public final class DimensionRegistry implements IRegistry<Integer, DimensionData
      * is accepted during plugin reload.
      *
      * @param dimension namespaced identifier, storage bounds and client settings
-     * @throws RegisterException if the ID differs or the definition cannot be registered
+     * @throws RegisterException if the height bounds are invalid or the definition cannot be registered
      */
-    public synchronized void register(DimensionData dimension) throws RegisterException {
+    public synchronized void register(@NotNull DimensionData dimension) throws RegisterException {
         this.register(dimension.getDimensionId(), dimension);
     }
 
@@ -52,20 +52,43 @@ public final class DimensionRegistry implements IRegistry<Integer, DimensionData
      * is accepted during plugin reload.
      *
      * @param id persistent ID, which must match the dimension's own ID
-     * @param dimension namespaced identifier, storage bounds and client settings
-     * @throws RegisterException if the ID differs or the definition cannot be registered
+     * @param dimension namespaced identifier, storage bounds and client settings. The minimum Y must
+     *                  be at least -512 and the height must be between 16 and 1024. Both must be
+     *                  multiples of 16, and the exclusive upper Y bound must be at most 512.
+     * @throws RegisterException if the ID differs, the height bounds are invalid, or the definition cannot be registered
      */
     @Override
     public synchronized void register(@NotNull Integer id, @NotNull DimensionData dimension) throws RegisterException {
         if (Server.getInstance().getNetwork() != null) {
             throw new RegisterException("You cannot register dimensions after startup.");
         }
+        if(id != dimension.getDimensionId()) {
+            throw new RegisterException("Key and dimensionId do not match.");
+        }
+        if (id < Level.DIMENSION_MIN_CUSTOM) {
+            throw new RegisterException("The dimensions Id has to be greater than " + Level.DIMENSION_MIN_CUSTOM);
+        }
+        if (getByName(dimension.getDimensionName()) != null) {
+            throw new RegisterException("This dimension has already been registered with the key: " + dimension.getDimensionId());
+        }
+        int minY = dimension.getMinHeight();
+        long maxYExclusive = (long) dimension.getMaxHeight() + 1;
+        long height = maxYExclusive - minY;
+        if (minY < -512 || minY % 16 != 0) {
+            throw new RegisterException("Dimension minimum Y must be a multiple of 16 and at least -512: " + minY);
+        }
+        if (height < 16 || height > 1024 || height % 16 != 0) {
+            throw new RegisterException("Dimension height must be a multiple of 16 between 16 and 1024: " + height);
+        }
+        if (maxYExclusive > 512) {
+            throw new RegisterException("Dimension exclusive upper Y bound must be at most 512: " + maxYExclusive);
+        }
         register0(id, dimension);
     }
 
     private void register0(Integer id, DimensionData dimension) throws RegisterException {
         if (REGISTRY.putIfAbsent(id, dimension) != null) {
-            throw new RegisterException("This dimension has already been registered with the key: " + dimension.getDimensionId());
+            throw new RegisterException("This dimension has already been registered with the name: " + dimension.getDimensionName());
         }
     }
 
