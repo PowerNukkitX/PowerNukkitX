@@ -718,22 +718,48 @@ public class Level implements Metadatable, LiquidUpdateAccess {
         return new BlockVector3(x, y, z);
     }
 
-    public static int localBlockHash(double x, double y, double z, Level level) {
+    /**
+     * Packs the coordinates within a chunk for layer zero. Coordinates are truncated toward zero.
+     *
+     * @param x world X coordinate
+     * @param y world Y coordinate, clamped to the level's height bounds
+     * @param z world Z coordinate
+     * @param level level supplying the height bounds
+     * @return the packed coordinates with the signed Y coordinate in the low 16 bits
+     */
+    public static int localBlockHash(double x, double y, double z, @NotNull Level level) {
         byte hi = (byte) (((int) x & 15) + (((int) z & 15) << 4));
-        short lo = (short) (level.ensureY((int) y) + 64);
-        return (hi & 0xFF) << 16 | lo;
+        int lo = level.ensureY((int) y);
+        return (hi & 0xFF) << 16 | (lo & 0xFFFF);
     }
 
-    public static int localBlockHash(int x, int y, int z, int layer, Level level) {
+    /**
+     * Packs the coordinates within a chunk along with the block layer.
+     *
+     * @param x world X coordinate
+     * @param y world Y coordinate, clamped to the level's height bounds
+     * @param z world Z coordinate
+     * @param layer block layer, of which the low seven bits are stored
+     * @param level level supplying the height bounds
+     * @return the packed coordinates and layer with the signed Y coordinate in the low 16 bits
+     */
+    public static int localBlockHash(int x, int y, int z, int layer, @NotNull Level level) {
         byte hi = (byte) ((x & 15) + ((z & 15) << 4));
-        short lo = (short) (level.ensureY(y) + 64);
-        return ((layer & 127) << 24) | (hi & 0xFF) << 16 | lo;
+        int lo = level.ensureY(y);
+        return ((layer & 127) << 24) | (hi & 0xFF) << 16 | (lo & 0xFFFF);
     }
 
-    public static Vector3 getBlockXYZ(long chunkHash, int blockHash, Level level) {
+    /**
+     * Decodes the world coordinates from a chunk hash and a local block hash.
+     *
+     * @param chunkHash chunk coordinates packed by {@link #chunkHash(int, int)}
+     * @param blockHash local coordinates packed by {@link #localBlockHash(int, int, int, int, Level)}
+     * @param level level supplying the height bounds
+     * @return the world position with Y clamped to the level's height bounds
+     */
+    public static @NotNull Vector3 getBlockXYZ(long chunkHash, int blockHash, @NotNull Level level) {
         int hi = (byte) (blockHash >>> 16);
-        int lo = (short) blockHash;
-        int y = level.ensureY(lo - 64);
+        int y = level.ensureY((short) blockHash);
         int x = (hi & 0xF) + (getHashX(chunkHash) << 4);
         int z = ((hi >> 4) & 0xF) + (getHashZ(chunkHash) << 4);
         return new Vector3(x, y, z);
@@ -4202,8 +4228,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
                 while (blockIter.hasNext()) {
                     int blockHash = blockIter.nextInt();
                     int hi = (byte) (blockHash >>> 16);
-                    int lo = (short) blockHash;
-                    int y = ensureY(lo - 64);
+                    int y = ensureY((short) blockHash);
                     int x = (hi & 0xF) + bx;
                     int z = ((hi >> 4) & 0xF) + bz;
                     IChunk chunk = getChunk(x >> 4, z >> 4, false);
