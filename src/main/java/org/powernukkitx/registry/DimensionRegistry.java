@@ -9,7 +9,6 @@ import org.powernukkitx.Server;
 import org.powernukkitx.level.DimensionData;
 import org.powernukkitx.level.DimensionEnum;
 import org.powernukkitx.level.Level;
-import org.powernukkitx.network.process.NetworkState;
 
 import java.util.Comparator;
 import java.util.Set;
@@ -30,11 +29,22 @@ public final class DimensionRegistry implements IRegistry<Integer, DimensionData
         try {
             for (DimensionEnum dimension : DimensionEnum.values()) {
                 DimensionData data = dimension.getDimensionData();
-                register(data.getDimensionId(), data);
+                register0(data.getDimensionId(), data);
             }
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /**
+     * Registers a custom dimension during plugin STARTUP. An identical registration
+     * is accepted during plugin reload.
+     *
+     * @param dimension namespaced identifier, storage bounds and client settings
+     * @throws RegisterException if the ID differs or the definition cannot be registered
+     */
+    public synchronized void register(DimensionData dimension) throws RegisterException {
+        this.register(dimension.getDimensionId(), dimension);
     }
 
     /**
@@ -50,6 +60,10 @@ public final class DimensionRegistry implements IRegistry<Integer, DimensionData
         if (Server.getInstance().getNetwork() != null) {
             throw new RegisterException("You cannot register dimensions after startup.");
         }
+        register0(id, dimension);
+    }
+
+    private void register0(Integer id, DimensionData dimension) throws RegisterException {
         if (REGISTRY.putIfAbsent(id, dimension) != null) {
             throw new RegisterException("This dimension has already been registered with the key: " + dimension.getDimensionId());
         }
@@ -93,6 +107,7 @@ public final class DimensionRegistry implements IRegistry<Integer, DimensionData
     @Override
     public void reload() {
         init();
+        rebuildPacket();
     }
 
     /**
@@ -107,8 +122,7 @@ public final class DimensionRegistry implements IRegistry<Integer, DimensionData
      */
     public synchronized void rebuildPacket() {
         DimensionDataPacket updated = new DimensionDataPacket();
-        REGISTRY.values().stream()
-                .filter(dimension -> dimension.getDimensionId() >= Level.DIMENSION_THE_END)
+        getCustomDefinitions().stream()
                 .sorted(Comparator.comparingInt(DimensionData::getDimensionId))
                 .map(DimensionData::toNetwork)
                 .forEachOrdered(updated.getDefinitions()::add);
