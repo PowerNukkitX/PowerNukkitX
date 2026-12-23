@@ -106,6 +106,7 @@ public final class DimensionRegistry implements IRegistry<Integer, DimensionData
      */
     @Override
     public void reload() {
+        REGISTRY.clear();
         init();
         rebuildPacket();
     }
