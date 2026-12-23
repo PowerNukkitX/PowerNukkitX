@@ -105,7 +105,7 @@ public class JeStructure extends AbstractStructure {
                 String fullIdentifier = jeName + sb;
 
                 BlockState state = blockCache.computeIfAbsent(fullIdentifier, id -> {
-                    BlockState b = MappingRegistries.blocks().getPNXBlock(new JeBlockState(id));
+                    BlockState b = MappingRegistries.BLOCKS.getPNXBlock(new JeBlockState(id));
                     if (b == null) log.warn("Unknown block state in structure palette: {}", id);
                     return new StructureBlocks(b != null ? b : STATE_UNKNOWN);
                 }).state;
