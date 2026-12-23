@@ -3,33 +3,45 @@ package org.powernukkitx.migration;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WorldDimensionReferenceMigrationTest {
     @Test
-    void replacesInlineDataAndKeepsGeneratorSettings() {
-        JsonObject config = legacyConfig();
+    void replacesInlineDataAndKeepsGeneratorSettings(@TempDir Path world) throws IOException {
+        Path configPath = world.resolve("config.json");
+        Files.writeString(configPath, legacyConfig().toString());
 
-        assertTrue(MigrationService.migrateDimensionReferences(config));
-        var generator = config.getAsJsonObject("generators").getAsJsonObject("3");
-        assertEquals("pnx:custom", generator.get("dimension").getAsString());
-        assertEquals("flat", generator.get("name").getAsString());
-        assertEquals(42, generator.get("seed").getAsLong());
-        assertFalse(generator.has("dimensionData"));
-        assertFalse(MigrationService.migrateDimensionReferences(config));
+        var config = MigrationService.readLevelConfig(configPath);
+        var generator = config.generators().get(3);
+        assertEquals("pnx:custom", generator.dimension());
+        assertEquals("flat", generator.name());
+        assertEquals(42, generator.seed());
+
+        String migrated = Files.readString(configPath);
+        var savedGenerator = JsonParser.parseString(migrated).getAsJsonObject()
+                .getAsJsonObject("generators").getAsJsonObject("3");
+        assertEquals("pnx:custom", savedGenerator.get("dimension").getAsString());
+        assertFalse(savedGenerator.has("dimensionData"));
+        assertEquals(config, MigrationService.readLevelConfig(configPath));
+        assertEquals(migrated, Files.readString(configPath));
     }
 
     @Test
-    void usesStoredNameWhenReferenceAlreadyExists() {
+    void usesStoredNameWhenReferenceAlreadyExists(@TempDir Path world) throws IOException {
         JsonObject config = legacyConfig();
         var generator = config.getAsJsonObject("generators").getAsJsonObject("3");
         generator.addProperty("dimension", "pnx:other");
+        Path configPath = world.resolve("config.json");
+        Files.writeString(configPath, config.toString());
 
-        assertTrue(MigrationService.migrateDimensionReferences(config));
-        assertEquals("pnx:custom", generator.get("dimension").getAsString());
+        assertEquals("pnx:custom", MigrationService.readLevelConfig(configPath).generators().get(3).dimension());
     }
 
     private static JsonObject legacyConfig() {

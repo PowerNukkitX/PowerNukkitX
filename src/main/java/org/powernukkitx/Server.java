@@ -141,7 +141,6 @@ import java.awt.*;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
@@ -3422,8 +3421,7 @@ public class Server {
         LevelConfig levelConfig;
         if (config.exists()) {
             try {
-                levelConfig = JSONUtils.from(config, LevelConfig.class);
-                FileUtils.write(config, JSONUtils.toPretty(levelConfig), StandardCharsets.UTF_8);
+                levelConfig = MigrationService.readLevelConfig(config.toPath());
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }
@@ -3541,10 +3539,9 @@ public class Server {
         File config = jpath.resolve("config.json").toFile();
         if (config.exists()) {
             try {
-                levelConfig = JSONUtils.from(new FileReader(config), LevelConfig.class);
-                FileUtils.write(config, JSONUtils.toPretty(levelConfig), StandardCharsets.UTF_8);
+                levelConfig = MigrationService.readLevelConfig(config.toPath());
             } catch (Exception e) {
-                log.error("The levelConfig is not exists under the {} path", path);
+                log.error("Failed to read level configuration under {}", path, e);
                 return false;
             }
         } else if (levelConfig != null) {
