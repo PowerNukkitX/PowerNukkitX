@@ -79,6 +79,50 @@ public class DimensionData {
     }
 
     /**
+     * Uses the full Bedrock vertical range, from Y=-512 through Y=511.
+     *
+     * @param dimensionName namespaced identifier advertised to the client
+     * @param dimensionId persistent numeric identifier
+     * @return a dimension with 64 vertical chunk sections and the default client settings for its ID
+     */
+    public static @NotNull DimensionData max(@NotNull String dimensionName, int dimensionId) {
+        return new DimensionData(dimensionName, dimensionId, -512, 511);
+    }
+
+    /**
+     * Uses the vanilla Overworld height range, from Y=-64 through Y=319.
+     *
+     * @param dimensionName namespaced identifier advertised to the client
+     * @param dimensionId persistent numeric identifier
+     * @return a dimension with Overworld storage bounds and the default client settings for its ID
+     */
+    public static @NotNull DimensionData overworld(@NotNull String dimensionName, int dimensionId) {
+        return new DimensionData(dimensionName, dimensionId, -64, 319);
+    }
+
+    /**
+     * Uses the vanilla Nether height range, from Y=0 through Y=127.
+     *
+     * @param dimensionName namespaced identifier advertised to the client
+     * @param dimensionId persistent numeric identifier
+     * @return a dimension with Nether storage bounds and the default client settings for its ID
+     */
+    public static @NotNull DimensionData nether(@NotNull String dimensionName, int dimensionId) {
+        return new DimensionData(dimensionName, dimensionId, 0, 127);
+    }
+
+    /**
+     * Uses the vanilla End height range, from Y=0 through Y=255.
+     *
+     * @param dimensionName namespaced identifier advertised to the client
+     * @param dimensionId persistent numeric identifier
+     * @return a dimension with End storage bounds and the default client settings for its ID
+     */
+    public static @NotNull DimensionData theEnd(@NotNull String dimensionName, int dimensionId) {
+        return new DimensionData(dimensionName, dimensionId, 0, 255);
+    }
+
+    /**
      * Converts the inclusive storage bounds to Bedrock's exclusive upper bound.
      *
      * @return the dimension definition advertised to Bedrock clients
