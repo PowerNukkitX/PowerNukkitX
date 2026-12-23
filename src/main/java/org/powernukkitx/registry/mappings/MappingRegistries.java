@@ -28,5 +28,12 @@ public class MappingRegistries {
      * A versioned registry which holds {@link BlockMappings} for each version. These block mappings contain
      * primarily Bedrock version-specific data.
      */
-    public static final BlockMappings BLOCKS = BlockRegistryPopulator.initMapping();
+    public static BlockMappings blocks() {
+        return LazyBlocks.INSTANCE;
+    }
+
+    // Loaded on first use: takes over a second and is only needed for Java Edition structures
+    private static final class LazyBlocks {
+        private static final BlockMappings INSTANCE = BlockRegistryPopulator.initMapping();
+    }
 }
