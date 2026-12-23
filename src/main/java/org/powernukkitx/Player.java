@@ -213,6 +213,7 @@ import java.util.List;
 import java.util.Map.Entry;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -356,7 +357,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     protected int previousInteractTick = 0;
     private final float rotationUpdateThreshold;
     private final float movementDistanceThreshold;
-    protected final Queue<Location> clientMovements = PlatformDependent.newMpscQueue(4);
+    // Also cleared by teleport and switchLevel, from other threads
+    protected final Queue<Location> clientMovements = new LinkedBlockingQueue<>(2048);
     /**
      * Inbound packets handed off from the netty thread to be dispatched on the main tick thread,
      * drained in arrival order at the start of {@link #onUpdate}. See {@link #handlePacket}.
@@ -3880,8 +3882,9 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
 
             this.motionSent = false;
 
-            while (!this.clientMovements.isEmpty()) {
-                this.handleMovement(this.clientMovements.poll());
+            Location movement;
+            while ((movement = this.clientMovements.poll()) != null) {
+                this.handleMovement(movement);
             }
 
             if (!this.isSpectator()) {
