@@ -1688,7 +1688,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
 
         if (!this.connected.get()) return;
 
-        super.init(this.level.getChunk((int) posList.get(0).data >> 4, (int) posList.get(2).data >> 4, true), nbt);
+        super.init(this.level.getChunk(NukkitMath.floorDouble(posList.get(0).data) >> 4, NukkitMath.floorDouble(posList.get(2).data) >> 4, true), nbt);
 
         if (!this.connected.get()) {
             if (this.chunk != null) {
