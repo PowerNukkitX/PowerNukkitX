@@ -9,10 +9,14 @@ import java.lang.management.ThreadInfo;
 
 @Slf4j
 public class Watchdog extends Thread {
+    private static final long EXIT_GRACE_MILLIS = 15_000L;
+
     private final Server server;
     private final long time;
     public volatile boolean running;
-    private boolean responding = true;
+
+    private long fatalAtMillis;
+    private long exitRequestedAtMillis;
 
     public Watchdog(Server server, long time) {
         this.server = server;
@@ -30,21 +34,17 @@ public class Watchdog extends Thread {
 
     @Override
     public void run() {
-        while (this.running) {
+        while (this.running || this.fatalAtMillis != 0) {
             //Refresh the advanced network information in watchdog, as this is a time-consuming operation and will block the main thread
             server.getNetwork().resetStatistics();
 
             long current = server.getNextTick();
-            if (current != 0) {
+            if (this.fatalAtMillis != 0) {
+                this.bringDown(System.currentTimeMillis());
+            } else if (current != 0) {
                 var now = System.currentTimeMillis();
                 long diff = now - current;
-                if (!responding && diff > time * 2) {
-                    System.exit(1); // Kill the server if it gets stuck on shutdown
-                }
-
-                if (diff <= time) {
-                    responding = true;
-                } else if (responding && now - server.getBusyingTime() < 60) {
+                if (diff > time && server.getBusyingTime() == -1) {
                     StringBuilder builder = new StringBuilder(
                             "--------- Server stopped responding --------- (" + Math.round(diff / 1000d) + "s)").append('\n')
                             .append("Please report this to PowerNukkitX:").append('\n')
@@ -61,8 +61,11 @@ public class Watchdog extends Thread {
                     }
                     builder.append("---------------------------------------------").append('\n');
                     log.error(builder.toString());
-                    responding = false;
-                    this.server.forceShutdown();
+                    this.fatalAtMillis = now;
+                    // forceShutdown can block on the same lock as the main thread
+                    Thread shutdown = new Thread(this.server::forceShutdown, "Watchdog shutdown");
+                    shutdown.setDaemon(true);
+                    shutdown.start();
                 }
             }
             try {
@@ -74,6 +77,22 @@ public class Watchdog extends Thread {
             }
         }
         log.warn("Watchdog was stopped");
+    }
+
+    private void bringDown(long now) {
+        if (now - this.fatalAtMillis < this.time) {
+            return;
+        }
+        if (this.exitRequestedAtMillis == 0) {
+            this.exitRequestedAtMillis = now;
+            log.error("Server still running {}s after it stopped responding, exiting", Math.round((now - this.fatalAtMillis) / 1000d));
+            Thread exit = new Thread(() -> System.exit(1), "Watchdog exit");
+            exit.setDaemon(true);
+            exit.start();
+        } else if (now - this.exitRequestedAtMillis >= EXIT_GRACE_MILLIS) {
+            System.err.println("[Watchdog] Exit blocked by a shutdown hook for " + Math.round((now - this.exitRequestedAtMillis) / 1000d) + "s, halting");
+            Runtime.getRuntime().halt(1);
+        }
     }
 
     private static void dumpThread(ThreadInfo thread, StringBuilder builder) {
