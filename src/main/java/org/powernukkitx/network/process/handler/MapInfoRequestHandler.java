@@ -7,6 +7,7 @@ import org.powernukkitx.blockentity.BlockEntityItemFrame;
 import org.powernukkitx.event.player.PlayerMapInfoRequestEvent;
 import org.powernukkitx.item.Item;
 import org.powernukkitx.item.ItemFilledMap;
+import org.powernukkitx.level.Level;
 import org.powernukkitx.network.process.PacketHandler;
 import org.powernukkitx.network.process.PlayerSessionHolder;
 import org.powernukkitx.plugin.InternalPlugin;
@@ -90,7 +91,8 @@ public class MapInfoRequestHandler implements PacketHandler<MapInfoRequestPacket
 
                 final int finalIndex = index;
                 final boolean finalOffhand = offhand;
-                player.getLevel().getScheduler().scheduleAsyncTask(InternalPlugin.INSTANCE, new AsyncTask() {
+                final Level level = player.getLevel();
+                level.getScheduler().scheduleAsyncTask(InternalPlugin.INSTANCE, new AsyncTask() {
                     @Override
                     public void onRun() {
                         int zoom = Math.max(1, map.getMapScale());
@@ -98,15 +100,20 @@ public class MapInfoRequestHandler implements PacketHandler<MapInfoRequestPacket
                         int halfMapSize = mapSize >> 1;
                         int startX = Math.floorDiv(player.getFloorX() + halfMapSize, mapSize) * mapSize - halfMapSize;
                         int startZ = Math.floorDiv(player.getFloorZ() + halfMapSize, mapSize) * mapSize - halfMapSize;
-                        map.renderMap(player.getLevel(), startX, startZ, zoom);
-                        if (finalOffhand) {
-                            if (checkMapItemValid(player.getOffhandInventory().getUnclonedItem(finalIndex), packet))
-                                player.getOffhandInventory().setItem(finalIndex, map);
-                        } else {
-                            if (checkMapItemValid(player.getInventory().getUnclonedItem(finalIndex), packet))
-                                player.getInventory().setItem(finalIndex, map);
-                        }
-                        map.sendImage(player);
+                        map.renderMap(level, startX, startZ, zoom);
+                        level.getScheduler().scheduleTask(InternalPlugin.INSTANCE, () -> {
+                            if (!player.isConnected() || player.getLevel() != level) {
+                                return;
+                            }
+                            if (finalOffhand) {
+                                if (checkMapItemValid(player.getOffhandInventory().getUnclonedItem(finalIndex), packet))
+                                    player.getOffhandInventory().setItem(finalIndex, map);
+                            } else {
+                                if (checkMapItemValid(player.getInventory().getUnclonedItem(finalIndex), packet))
+                                    player.getInventory().setItem(finalIndex, map);
+                            }
+                            map.sendImage(player);
+                        });
                     }
                 });
             }
