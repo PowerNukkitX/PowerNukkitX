@@ -110,7 +110,7 @@ public class WorldCommand extends VanillaCommand {
 
                 Map<Integer, LevelConfig.GeneratorConfig> generators = new HashMap<>(1);
                 generators.put(0, new LevelConfig.GeneratorConfig(generator, seed, false,
-                        LevelConfig.AntiXrayMode.LOW, true, dimensionOf(generator), Map.of()));
+                        LevelConfig.AntiXrayMode.LOW, true, dimensionOf(generator).getDimensionName(), Map.of()));
                 if (!Server.getInstance().generateLevel(folderName, new LevelConfig("leveldb", true, generators))) {
                     log.addMessage("nukkit.command.world.createError", folderName).output();
                     return 0;

@@ -167,7 +167,7 @@ public enum LevelDBKeyUtil {
                     this.encoded
             };
         } else {
-            byte dimensionId = (byte) dimension.getDimensionId();
+            int dimensionId = dimension.getDimensionId();
             return new byte[]{
                     (byte) (chunkX & 0xff),
                     (byte) ((chunkX >>> 8) & 0xff),
@@ -218,7 +218,7 @@ public enum LevelDBKeyUtil {
                     (byte) chunkSectionY
             };
         } else {
-            byte dimensionId = (byte) dimension.getDimensionId();
+            int dimensionId = dimension.getDimensionId();
             return new byte[]{
                     (byte) (chunkX & 0xff),
                     (byte) ((chunkX >>> 8) & 0xff),

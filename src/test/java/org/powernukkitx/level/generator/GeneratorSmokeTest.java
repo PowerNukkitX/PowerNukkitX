@@ -63,7 +63,7 @@ public class GeneratorSmokeTest {
                 LevelDBProvider.class,
                 new LevelConfig.GeneratorConfig(genName, 12345L, false,
                         LevelConfig.AntiXrayMode.LOW, true,
-                        dim.getDimensionData(), new HashMap<>()));
+                        dim.getName(), new HashMap<>()));
         level.initLevel();
         this.current = level;
         this.currentDir = dir;

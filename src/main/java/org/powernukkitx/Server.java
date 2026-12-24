@@ -141,7 +141,6 @@ import java.awt.*;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
@@ -766,6 +765,7 @@ public class Server {
             Registries.BIOME.trim();
             Registries.FUEL.trim();
             Registries.GENERATOR.trim();
+            Registries.DIMENSION.trim();
             Registries.POPULATOR.trim();
             Registries.GENERATE_STAGE.trim();
             Registries.STRUCTURE.trim();
@@ -862,6 +862,7 @@ public class Server {
             pool);
         CompletableFuture<Void> fuelF = CompletableFuture.runAsync(Registries.FUEL::init, pool);
         CompletableFuture<Void> generatorF = CompletableFuture.runAsync(Registries.GENERATOR::init, pool);
+        CompletableFuture<Void> dimensionF = CompletableFuture.runAsync(Registries.DIMENSION::init, pool);
         CompletableFuture<Void> genStageF = CompletableFuture.runAsync(Registries.GENERATE_STAGE::init, pool);
         CompletableFuture<Void> populatorF = CompletableFuture.runAsync(Registries.POPULATOR::init, pool);
         CompletableFuture<Void> genFeatF = CompletableFuture.runAsync(Registries.GENERATE_FEATURE::init, pool);
@@ -903,7 +904,7 @@ public class Server {
             }, pool);
 
         return CompletableFuture.allOf(potionF, entityF, blockEntityF, itemRtIdF, biomeF,
-            fuelF, generatorF, genStageF, populatorF, genFeatF, structureF, structureSpawnOverrideF, effectF,
+            fuelF, generatorF, dimensionF, genStageF, populatorF, genFeatF, structureF, structureSpawnOverrideF, effectF,
             creativeF, recipeF, voxelF, disconnectF, trimF, professionF, miscF, dispenseF);
     }
 
@@ -980,13 +981,13 @@ public class Server {
                 long seed = LevelConfig.GeneratorConfig.randomSeed();
                 generatorConfig.put(0,
                     new LevelConfig.GeneratorConfig("normal", seed, false, LevelConfig.AntiXrayMode.LOW, true,
-                        DimensionEnum.OVERWORLD.getDimensionData(), Collections.emptyMap()));
+                        DimensionEnum.OVERWORLD.getName(), Collections.emptyMap()));
                 generatorConfig.put(1,
                     new LevelConfig.GeneratorConfig("nether", seed, false, LevelConfig.AntiXrayMode.LOW, true,
-                        DimensionEnum.NETHER.getDimensionData(), Collections.emptyMap()));
+                        DimensionEnum.NETHER.getName(), Collections.emptyMap()));
                 generatorConfig.put(2,
                     new LevelConfig.GeneratorConfig("the_end", seed, false, LevelConfig.AntiXrayMode.LOW, true,
-                        DimensionEnum.THE_END.getDimensionData(), Collections.emptyMap()));
+                        DimensionEnum.THE_END.getName(), Collections.emptyMap()));
                 LevelConfig levelConfig = new LevelConfig("leveldb", true, generatorConfig);
                 this.generateLevel(levelFolder, levelConfig);
             }
@@ -1051,6 +1052,7 @@ public class Server {
             Registries.BIOME.reload();
             Registries.FUEL.reload();
             Registries.GENERATOR.reload();
+            Registries.DIMENSION.reload();
             Registries.GENERATE_STAGE.reload();
             Registries.POPULATOR.reload();
             Registries.GENERATE_FEATURE.reload();
@@ -1076,6 +1078,7 @@ public class Server {
             Registries.BIOME.trim();
             Registries.FUEL.trim();
             Registries.GENERATOR.trim();
+            Registries.DIMENSION.trim();
             Registries.GENERATE_STAGE.trim();
             Registries.EFFECT.trim();
             Registries.RECIPE.trim();
@@ -3418,8 +3421,7 @@ public class Server {
         LevelConfig levelConfig;
         if (config.exists()) {
             try {
-                levelConfig = JSONUtils.from(config, LevelConfig.class);
-                FileUtils.write(config, JSONUtils.toPretty(levelConfig), StandardCharsets.UTF_8);
+                levelConfig = MigrationService.readLevelConfig(config.toPath());
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }
@@ -3434,11 +3436,11 @@ public class Server {
             long seed = System.currentTimeMillis();
 
             map.put(0, new LevelConfig.GeneratorConfig("normal", seed, false, LevelConfig.AntiXrayMode.LOW, true,
-                DimensionEnum.OVERWORLD.getDimensionData(), Collections.emptyMap()));
+                DimensionEnum.OVERWORLD.getName(), Collections.emptyMap()));
             map.put(1, new LevelConfig.GeneratorConfig("nether", seed, false, LevelConfig.AntiXrayMode.LOW, true,
-                DimensionEnum.NETHER.getDimensionData(), Collections.emptyMap()));
+                DimensionEnum.NETHER.getName(), Collections.emptyMap()));
             map.put(2, new LevelConfig.GeneratorConfig("the_end", seed, false, LevelConfig.AntiXrayMode.LOW, true,
-                DimensionEnum.THE_END.getDimensionData(), Collections.emptyMap()));
+                DimensionEnum.THE_END.getName(), Collections.emptyMap()));
             levelConfig = new LevelConfig(provider.getName(), true, map);
             try {
                 config.createNewFile();
@@ -3486,7 +3488,7 @@ public class Server {
             String levelName = levelFolderName
                 + (generators.size() > 1 ? entry.getValue().dimensionData().getSuffix() : "");
             if (this.isLevelLoaded(levelName)) {
-                return true;
+                continue;
             }
             Level level;
             try {
@@ -3537,10 +3539,9 @@ public class Server {
         File config = jpath.resolve("config.json").toFile();
         if (config.exists()) {
             try {
-                levelConfig = JSONUtils.from(new FileReader(config), LevelConfig.class);
-                FileUtils.write(config, JSONUtils.toPretty(levelConfig), StandardCharsets.UTF_8);
+                levelConfig = MigrationService.readLevelConfig(config.toPath());
             } catch (Exception e) {
-                log.error("The levelConfig is not exists under the {} path", path);
+                log.error("Failed to read level configuration under {}", path, e);
                 return false;
             }
         } else if (levelConfig != null) {

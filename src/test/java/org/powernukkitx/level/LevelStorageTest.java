@@ -166,7 +166,7 @@ public class LevelStorageTest {
         Mockito.when(level.getServer()).thenReturn(Mockito.mock(Server.class));
         try {
             LevelDBProvider.generate("src/test/resources/level3", "level3", new LevelConfig.GeneratorConfig("flat", 0L,
-                    false, LevelConfig.AntiXrayMode.LOW, true, DimensionEnum.OVERWORLD.getDimensionData(), new HashMap<>()));
+                    false, LevelConfig.AntiXrayMode.LOW, true, DimensionEnum.OVERWORLD.getName(), new HashMap<>()));
             var newProvider = new LevelDBProvider(level, "src/test/resources/level3");
             for (int i = -1; i <= 1; i++) {
                 for (int j = -1; j <= 1; j++) {

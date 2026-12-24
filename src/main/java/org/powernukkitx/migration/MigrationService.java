@@ -1,10 +1,14 @@
 package org.powernukkitx.migration;
 
+import com.google.gson.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import org.iq80.leveldb.DB;
 import org.iq80.leveldb.WriteBatch;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.powernukkitx.Server;
 import org.powernukkitx.level.DimensionData;
+import org.powernukkitx.level.DimensionEnum;
 import org.powernukkitx.level.format.IChunk;
 import org.powernukkitx.level.format.LevelConfig;
 import org.powernukkitx.level.format.LevelProvider;
@@ -26,6 +30,7 @@ import org.powernukkitx.migration.steps.LevelDBActorV3_1_0Migration;
 import org.powernukkitx.migration.steps.LevelDBBlockEntityV3_1_0Migration;
 import org.powernukkitx.migration.steps.PositionTrackingV3_1_0Migration;
 import org.powernukkitx.nbt.tag.CompoundTag;
+import org.powernukkitx.registry.Registries;
 import org.powernukkitx.utils.JSONUtils;
 
 import java.io.IOException;
@@ -33,6 +38,7 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -149,9 +155,11 @@ public final class MigrationService {
 
         LevelConfig levelConfig;
         try {
-            levelConfig = Files.isRegularFile(configPath)
-                    ? JSONUtils.from(configPath.toFile(), LevelConfig.class)
-                    : server.getLevelConfig(worldName);
+            if (Files.isRegularFile(configPath)) {
+                levelConfig = readLevelConfig(configPath);
+            } else {
+                levelConfig = server.getLevelConfig(worldName);
+            }
         } catch (Exception e) {
             throw new IOException("Failed to read level configuration for world \"" + worldName + "\"", e);
         }
@@ -174,6 +182,42 @@ public final class MigrationService {
         }
     }
 
+    /**
+     * Reads an existing world configuration and replaces legacy inline dimensions with their stored names.
+     * Persists generated seeds and converted references while preserving settings outside the level config model.
+     *
+     * @param configPath path to the world's config.json
+     * @return the decoded configuration, or null if the file is empty or contains JSON null
+     * @throws IOException if the file cannot be updated or an inline dimension has no usable name
+     */
+    public static @Nullable LevelConfig readLevelConfig(@NotNull Path configPath) throws IOException {
+        JsonObject config = JSONUtils.from(configPath.toFile(), JsonObject.class);
+        if (config == null) return null;
+
+        if (migrateGeneratorSettings(config)) {
+            Files.writeString(configPath, JSONUtils.toPretty(config));
+        }
+        return JSONUtils.from(config.toString(), LevelConfig.class);
+    }
+
+    private static boolean migrateGeneratorSettings(JsonObject config) throws IOException {
+        var generators = config.get("generators");
+        if (generators == null || !generators.isJsonObject()) return false;
+
+        boolean changed = false;
+        for (var entry : generators.getAsJsonObject().entrySet()) {
+            if (!entry.getValue().isJsonObject()) continue;
+            JsonObject generator = entry.getValue().getAsJsonObject();
+            var inline = generator.get("dimensionData");
+            if (inline == null || inline.isJsonNull()) continue;
+            var name = inline.getAsJsonObject().get("dimensionName");
+            generator.add("dimension", name);
+            generator.remove("dimensionData");
+            changed = true;
+        }
+        return changed;
+    }
+
     private boolean migrateLevelDBWorld(
             Path worldPath,
             LevelConfig levelConfig,
@@ -181,13 +225,14 @@ public final class MigrationService {
             boolean levelDBStorageExists,
             BiConsumer<UUID, CompoundTag> uniqueIdAssigner
     ) throws IOException {
-        if (levelConfig.generators() == null || levelConfig.generators().size() == 0) {
+        if (levelConfig.generators() == null || levelConfig.generators().isEmpty()) {
             throw new IOException("Stage configuration failed: world contains no configured dimensions");
         }
 
         Map<Integer, LevelConfig.GeneratorConfig> generatorsByDimension = new HashMap<>();
         for (LevelConfig.GeneratorConfig generatorConfig : levelConfig.generators().values()) {
-            if (generatorConfig == null || generatorConfig.dimensionData() == null) {
+
+            if (generatorConfig == null || generatorConfig.dimension() == null || Registries.DIMENSION.getByName(generatorConfig.dimension()) == null) {
                 throw new IOException("Stage configuration failed: world contains an invalid dimension configuration");
             }
 

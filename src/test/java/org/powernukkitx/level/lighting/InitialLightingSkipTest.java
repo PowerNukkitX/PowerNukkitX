@@ -68,7 +68,7 @@ class InitialLightingSkipTest {
         FileUtils.copyDirectory(new File("src/test/resources/level"), this.dir);
         this.level = new Level(ServerMockFixture.server, name, this.dir.getPath(), 0, LevelDBProvider.class,
                 new LevelConfig.GeneratorConfig("flat", 4242L, false, LevelConfig.AntiXrayMode.LOW, true,
-                        DimensionEnum.OVERWORLD.getDimensionData(), new HashMap<>()));
+                        DimensionEnum.OVERWORLD.getName(), new HashMap<>()));
         this.level.initLevel();
         final Level level = this.level;
         for (int dx = -1; dx <= 2; dx++) {

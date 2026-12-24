@@ -54,7 +54,7 @@ class ForcedGenerationTest {
         FileUtils.copyDirectory(new File("src/test/resources/level"), this.dir);
         this.level = new Level(ServerMockFixture.server, name, this.dir.getPath(), 0, LevelDBProvider.class,
                 new LevelConfig.GeneratorConfig("flat", 12345L, false, LevelConfig.AntiXrayMode.LOW, true,
-                        DimensionEnum.OVERWORLD.getDimensionData(), new HashMap<>()));
+                        DimensionEnum.OVERWORLD.getName(), new HashMap<>()));
         this.level.initLevel();
 
         final Level level = this.level;

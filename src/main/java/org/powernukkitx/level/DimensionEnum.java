@@ -2,9 +2,9 @@ package org.powernukkitx.level;
 
 public enum DimensionEnum {
 
-    OVERWORLD(new DimensionData(Level.DIMENSION_OVERWORLD, -64, 319, 24)),
-    NETHER(new DimensionData(Level.DIMENSION_NETHER, 0, 127, 8)),
-    THE_END(new DimensionData(Level.DIMENSION_THE_END, 0, 255, 16));
+    OVERWORLD(DimensionData.overworld("minecraft:overworld", Level.DIMENSION_OVERWORLD)),
+    NETHER(DimensionData.nether("minecraft:nether", Level.DIMENSION_NETHER)),
+    THE_END(DimensionData.theEnd("minecraft:the_end", Level.DIMENSION_THE_END));
 
     private final DimensionData dimensionData;
 
@@ -23,5 +23,9 @@ public enum DimensionEnum {
 
     public DimensionData getDimensionData() {
         return this.dimensionData;
+    }
+
+    public String getName() {
+        return getDimensionData().getDimensionName();
     }
 }
