@@ -219,6 +219,20 @@ public class ItemDataDriven extends Item implements CustomItem {
     }
 
     /**
+     * {@inheritDoc}
+     * <p>
+     * A {@code minecraft:piercing_weapon} reaches as far as its own {@code reach} or {@code creative_reach}.
+     */
+    @Override
+    public double getAttackReach(boolean creative) {
+        PiercingWeapon weapon = serverComponents.piercingWeapon();
+        if (weapon == null) {
+            return super.getAttackReach(creative);
+        }
+        return creative ? weapon.creativeMax() : weapon.max();
+    }
+
+    /**
      * Performs a piercing attack: every living entity whose box, grown by the hitbox margin, the player's
      * view crosses within reach is attacked for the item's damage. The first block in the way that blocks
      * sight cuts the reach short.

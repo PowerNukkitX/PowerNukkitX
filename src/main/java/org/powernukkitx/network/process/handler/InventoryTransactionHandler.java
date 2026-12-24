@@ -232,7 +232,7 @@ public class InventoryTransactionHandler implements PacketHandler<InventoryTrans
                 log.warn("{} tried to attack oneself", player.getName());
                 return;
             }
-            if (!player.canInteract(target, player.isCreative() ? 8 : 5)) {
+            if (!player.isInAttackReach(target, item)) {
                 return;
             } else if (target instanceof Player targetPlayer
                     && (targetPlayer.isCreative() || !player.getServer().getSettings().gameplaySettings().pvp())) {

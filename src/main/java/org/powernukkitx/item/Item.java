@@ -2377,6 +2377,17 @@ public abstract class Item implements Cloneable, ItemID {
     }
 
     /**
+     * How far a melee hit with this item reaches, in blocks from the attacker's eyes to the nearest point of the
+     * target's bounding box. Vanilla melee reaches 3 blocks, or 5 in creative.
+     *
+     * @param creative whether the attacker is in creative mode
+     * @return the reach in blocks
+     */
+    public double getAttackReach(boolean creative) {
+        return creative ? 5 : 3;
+    }
+
+    /**
      * Define if the item is a Sword
      */
     public boolean isSword() {
