@@ -130,6 +130,55 @@ public class PaletteConsistencyTest {
     }
 
     @Test
+    void newSectionStartsWithSingletonBlockLayers() {
+        ChunkSection section = new ChunkSection((byte) 0);
+        for (BlockPalette layer : section.blockLayer()) {
+            Assertions.assertEquals(BitArrayVersion.V0, layer.bitArray.version());
+            Assertions.assertEquals(states[0], layer.get(0));
+        }
+    }
+
+    @Test
+    void singletonPaletteGrowsOnFirstDistinctWrite() {
+        BlockPalette palette = new BlockPalette(states[0], BitArrayVersion.V0);
+        palette.set(0, states[0]);
+        Assertions.assertEquals(BitArrayVersion.V0, palette.bitArray.version());
+
+        palette.set(ChunkSection.SIZE - 1, states[1]);
+        Assertions.assertNotEquals(BitArrayVersion.V0, palette.bitArray.version());
+        for (int i = 0; i < ChunkSection.SIZE; i++) {
+            Assertions.assertEquals(i == ChunkSection.SIZE - 1 ? states[1] : states[0], palette.get(i));
+        }
+    }
+
+    @Test
+    void uniformBlockPaletteReloadsAsSingleton() {
+        BlockPalette original = new BlockPalette(states[0], BitArrayVersion.V0);
+        ByteBuf buf = Unpooled.buffer();
+        try {
+            original.writeToStoragePersistent(buf, BlockState::getBlockStateTag);
+            BlockPalette restored = new BlockPalette(states[1]);
+            restored.readFromStoragePersistent(buf, Registries.BLOCKSTATE::get);
+            Assertions.assertFalse(buf.isReadable());
+            Assertions.assertEquals(BitArrayVersion.V0, restored.bitArray.version());
+            Assertions.assertEquals(states[0], restored.get(0));
+
+            restored.set(ChunkSection.SIZE - 1, states[1]);
+            buf.clear();
+            restored.writeToStoragePersistent(buf, BlockState::getBlockStateTag);
+            BlockPalette reloaded = new BlockPalette(states[1]);
+            reloaded.readFromStoragePersistent(buf, Registries.BLOCKSTATE::get);
+            Assertions.assertFalse(buf.isReadable());
+            Assertions.assertNotEquals(BitArrayVersion.V0, reloaded.bitArray.version());
+            for (int i = 0; i < ChunkSection.SIZE; i++) {
+                Assertions.assertEquals(i == ChunkSection.SIZE - 1 ? states[1] : states[0], reloaded.get(i));
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     void storageRuntimeRoundTrip() {
         BlockPalette original = new BlockPalette(states[0], BitArrayVersion.V2);
         for (int i = 0; i < ChunkSection.SIZE; i++) {
