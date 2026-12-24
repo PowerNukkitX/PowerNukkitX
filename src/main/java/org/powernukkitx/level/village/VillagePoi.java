@@ -4,7 +4,7 @@ import com.google.common.base.Preconditions;
 import org.powernukkitx.entity.data.profession.Profession;
 import org.powernukkitx.math.BlockVector3;
 import org.powernukkitx.nbt.tag.CompoundTag;
-import org.powernukkitx.registry.mappings.MappingRegistries;
+import org.powernukkitx.registry.mappings.LevelSoundEventMappings;
 
 public final class VillagePoi {
     private final long capacity;
@@ -95,7 +95,7 @@ public final class VillagePoi {
             case 6 -> 6;
             default -> 5;
         };
-        String soundEvent = MappingRegistries.LEVEL_SOUND_EVENT.get().get(profession.getWorkSoundEvent().ordinal());
+        String soundEvent = LevelSoundEventMappings.REGISTRY.get().get(profession.getWorkSoundEvent().ordinal());
         Preconditions.checkNotNull(soundEvent, "No Bedrock sound mapping for profession index %s", index);
         return new VillagePoi(1, initEvent, name, 0, 2, false, soundEvent,
                 PoiType.ACQUIRABLE_JOB_SITE, false, weight, position);
