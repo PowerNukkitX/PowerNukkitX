@@ -83,7 +83,7 @@ public final class StatusCommand extends TestCommand implements CoreCommand {
     }
 
     private static String formatKB(double bytes) {
-        return NukkitMath.round((bytes / 1024 * 1000), 2) + " KB";
+        return NukkitMath.round(bytes / 1024, 2) + " KB";
     }
 
     private static String formatKB(long bytes) {

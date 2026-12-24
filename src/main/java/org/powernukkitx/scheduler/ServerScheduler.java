@@ -599,6 +599,10 @@ public class ServerScheduler {
             if (!this.asyncPool.awaitTermination(10, TimeUnit.SECONDS)) {
                 log.warn("Timed out while waiting for the asynchronous task pool to terminate");
                 this.asyncPool.shutdownNow();
+                // Interrupted tasks still need a moment to unwind before the caller closes what they use
+                if (!this.asyncPool.awaitTermination(5, TimeUnit.SECONDS)) {
+                    log.warn("Asynchronous tasks are still running after being interrupted");
+                }
             }
         } catch (InterruptedException e) {
             this.asyncPool.shutdownNow();
