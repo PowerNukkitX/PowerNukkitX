@@ -12,8 +12,12 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.concurrent.ConcurrentLinkedDeque;
 
+/**
+ * @deprecated unused, and depends on reflective access to JDK internals.
+ */
 @Slf4j
 @SuppressWarnings("PMD.AvoidAccessibilityAlteration")
+@Deprecated(since = "3.1.0", forRemoval = true)
 public abstract class IterableThreadLocal<T> extends ThreadLocal<T> implements Iterable<T> {
     private ThreadLocal<T> flag;
     private final ConcurrentLinkedDeque<T> allValues = new ConcurrentLinkedDeque<>();

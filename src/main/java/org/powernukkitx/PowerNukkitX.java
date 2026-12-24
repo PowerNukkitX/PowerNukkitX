@@ -276,12 +276,13 @@ public class PowerNukkitX {
     private static void trainAotCache() {
         int status = 0;
         try {
+            File config = new File(DATA_PATH, "pnx.yml");
             ServerSettings settings = ConfigManager.create(ServerSettings.class, it -> {
                 it.withConfigurer(new YamlSnakeYamlConfigurer());
-                it.withBindFile(new File(DATA_PATH, "pnx.yml"));
-                it.withRemoveOrphans(true);
-                it.saveDefaults();
-                it.load(true);
+                if (config.exists()) {
+                    it.withBindFile(config);
+                    it.load();
+                }
             });
             boolean creativeInventoryEnabled = settings.gameplaySettings().enableCreativeInventory();
             boolean recipesEnabled = settings.gameplaySettings().enableRecipes() && creativeInventoryEnabled;

@@ -27,6 +27,7 @@ import org.powernukkitx.item.enchantment.trident.EnchantmentTridentChanneling;
 import org.powernukkitx.item.enchantment.trident.EnchantmentTridentImpaling;
 import org.powernukkitx.item.enchantment.trident.EnchantmentTridentLoyalty;
 import org.powernukkitx.item.enchantment.trident.EnchantmentTridentRiptide;
+import org.powernukkitx.item.customitem.ItemCustomBookEnchanted;
 import org.powernukkitx.math.NukkitMath;
 import org.powernukkitx.plugin.InternalPlugin;
 import org.powernukkitx.registry.RegisterException;
@@ -42,10 +43,7 @@ import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 
 import javax.annotation.Nullable;
-import java.lang.ref.WeakReference;
-import java.lang.reflect.InaccessibleObjectException;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -340,34 +338,15 @@ public abstract class Enchantment implements Cloneable {
             classWriter.visitEnd();
             BOOK_NUMBER++;
             try {
-                Class<? extends Item> clazz = (Class<? extends Item>) loadClass(Thread.currentThread().getContextClassLoader(), "org.powernukkitx.item.customitem." + className, classWriter.toByteArray());
+                Class<? extends Item> clazz = (Class<? extends Item>) MethodHandles
+                        .privateLookupIn(ItemCustomBookEnchanted.class, MethodHandles.lookup())
+                        .defineClass(classWriter.toByteArray());
                 Registries.ITEM.registerCustomItem(InternalPlugin.INSTANCE, clazz);
-            } catch (ClassNotFoundException | NoSuchMethodException | InvocationTargetException |
-                     IllegalAccessException | AssertionError | RegisterException e) {
+            } catch (IllegalAccessException | LinkageError | AssertionError | RegisterException e) {
                 return new OK<>(false, e);
             }
         }
         return OK.TRUE;
-    }
-
-    private static WeakReference<Method> defineClassMethodRef = new WeakReference<>(null);
-
-
-    @SuppressWarnings("DuplicatedCode")
-    private static Class<?> loadClass(ClassLoader loader, String className, byte[] b) throws ClassNotFoundException, NoSuchMethodException, InvocationTargetException, IllegalAccessException, InaccessibleObjectException {
-        Class<?> clazz;
-        java.lang.reflect.Method method;
-        if (defineClassMethodRef.get() == null) {
-            var cls = Class.forName("java.lang.ClassLoader");
-            method = cls.getDeclaredMethod("defineClass", String.class, byte[].class, int.class, int.class);
-            defineClassMethodRef = new WeakReference<>(method);
-        } else {
-            method = defineClassMethodRef.get();
-        }
-        Objects.requireNonNull(method).setAccessible(true);
-        var args = new Object[]{className, b, 0, b.length};
-        clazz = (Class<?>) method.invoke(loader, args);
-        return clazz;
     }
 
     /**

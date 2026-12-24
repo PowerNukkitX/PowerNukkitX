@@ -16,9 +16,9 @@ import org.powernukkitx.registry.Registries;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import org.jetbrains.annotations.NotNull;
+import java.util.concurrent.ThreadLocalRandom;
 
 import javax.annotation.Nullable;
-import java.util.Random;
 
 import static org.powernukkitx.block.property.CommonBlockProperties.COMPOSTER_FILL_LEVEL;
 
@@ -118,7 +118,7 @@ public class BlockComposter extends BlockSolid {
             return false;
         }
 
-        boolean success = new Random().nextInt(100) < chance;
+        boolean success = ThreadLocalRandom.current().nextInt(100) < chance;
         ComposterFillEvent event = new ComposterFillEvent(this, player, item, chance, success);
         this.level.getServer().getPluginManager().callEvent(event);
 

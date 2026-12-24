@@ -10,7 +10,7 @@ If you are a human, read [CONTRIBUTING.md](CONTRIBUTING.md) instead - it is the 
 
 PowerNukkitX is a Minecraft: Bedrock Edition server software written in Java. Root package is `org.powernukkitx` - older `cn.nukkit` paths in search results, blog posts, or model memory are **out of date**, do not reintroduce them.
 
-- **Java:** 21. Source and target compatibility are pinned; do not use preview features or a newer language level.
+- **Java:** 25. Source and target compatibility are pinned; do not use preview features or a newer language level.
 - **Build system:** Gradle (Kotlin DSL, `build.gradle.kts`).
 - **License:** LGPL-3.0.
 - **Branch:** work off `stable` if bug fixes, if it's major, use `beta`.

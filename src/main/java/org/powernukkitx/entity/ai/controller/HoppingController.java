@@ -7,10 +7,10 @@ import org.powernukkitx.entity.mob.EntitySlime;
 import org.powernukkitx.entity.passive.EntityRabbit;
 import org.powernukkitx.level.Sound;
 import org.powernukkitx.math.Vector3;
+import org.powernukkitx.math.AxisAlignedBB;
 import org.cloudburstmc.protocol.bedrock.data.actor.ActorDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.actor.ActorFlags;
 
-import java.util.Arrays;
 
 /**
  * Handles movement of land-walking entities
@@ -62,11 +62,12 @@ public class HoppingController extends WalkController {
                             this::canJump
                     );
 
-                    double maxY = Arrays.stream(collisionBlocks)
-                            .filter(b -> b.getCollisionBoundingBox() != null)
-                            .map(b -> b.getCollisionBoundingBox().getMaxY())
-                            .max(Double::compareTo)
-                            .orElse(entity.getY());
+                    double maxY = Double.NEGATIVE_INFINITY;
+                    for (Block block : collisionBlocks) {
+                        AxisAlignedBB box = block.getCollisionBoundingBox();
+                        if (box != null && box.getMaxY() > maxY) maxY = box.getMaxY();
+                    }
+                    if (maxY == Double.NEGATIVE_INFINITY) maxY = entity.getY();
 
                     diffY = Math.max(diffY, maxY - entity.getY());
                     steppingUpBlock = diffY > 0.01d && diffY <= 1.1d;

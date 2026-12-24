@@ -199,9 +199,9 @@ public class BlockPalette extends Palette<BlockState> {
         var fakeBlockMap = level.getAntiXraySystem().getRawFakeOreToPutRuntimeIdMap();
         var transparentBlockSet = AntiXraySystem.getRawTransparentBlockRuntimeIds();
         var XAndDenominator = level.getAntiXraySystem().getFakeOreDenominator() - 1;
-        var nukkitRandom = new NukkitRandom(level.getSeed());
         BlockPalette write = obfuscatePalette == null ? this : obfuscatePalette;
         if (needReObfuscate) {
+            var nukkitRandom = new NukkitRandom(level.getSeed());
             blockChangeCache = blockChanges.get();
             if (obfuscatePalette == null) {
                 obfuscatePalette = new BlockPalette(BlockAir.STATE);
@@ -231,7 +231,7 @@ public class BlockPalette extends Palette<BlockState> {
 
         write.ensureWordCapacity(byteBuf, MAX_VARINT_BYTES);
         byteBuf.writeByte(getPaletteHeader(write.bitArray.version(), true));
-        for (int word : write.bitArray.words()) byteBuf.writeIntLE(word);
+        writeWordsLE(byteBuf, write.bitArray.words());
         this.bitArray.writeSizeToNetwork(byteBuf, write.palette.size());
         for (BlockState value : write.palette)
             VarInts.writeInt(byteBuf, serializer.serialize(value));

@@ -52,6 +52,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -1466,7 +1467,7 @@ public class Chunk implements IChunk {
             if (spawner == null || !isStructureSpawnLocationAllowed(spawner, surface, underwater)) continue;
             if (!isStructureSpawnBrightnessAllowed(level, spawner, absX, spawnY, absZ)) continue;
 
-            double herdRoll = Utils.random.nextDouble();
+            double herdRoll = ThreadLocalRandom.current().nextDouble();
             int herd = spawner.minCount() + (int) Math.round(herdRoll * herdRoll * (spawner.maxCount() - spawner.minCount()));
             Vector3 spawnPosition = new Vector3(absX + 0.5, spawnY, absZ + 0.5);
 

@@ -66,6 +66,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * @author BeYkeRYkt (Nukkit Project)
@@ -398,7 +399,7 @@ public class EntityWolf extends EntityAnimal implements EntityWalkable, EntityCa
             Enchantment durability = armor.getEnchantment(Enchantment.ID_DURABILITY);
             if (durability != null
                     && durability.getLevel() > 0
-                    && (100 / (durability.getLevel() + 1)) <= Utils.random.nextInt(100)) {
+                    && (100 / (durability.getLevel() + 1)) <= ThreadLocalRandom.current().nextInt(100)) {
                 return armor;
             }
         }

@@ -23,16 +23,26 @@ final class LevelDBBackendFactory {
     }
 
     static DB open(File path, Options options) throws IOException {
-        String backend = Server.getInstance()
-                .getSettings()
-                .levelSettings()
-                .levelDBBackend()
-                .toLowerCase(Locale.ROOT);
-
+        String backend = backend();
         return switch (backend) {
             case "java" -> JAVA_FACTORY.open(path, options);
             case "jni" -> NativeDBFactory.factory.open(path, options);
             default -> throw new IllegalArgumentException("Unsupported LevelDB backend: " + backend);
         };
+    }
+
+    /**
+     * Whether the configured backend keeps its block cache and memtables on the Java heap.
+     */
+    static boolean usesJavaHeap() {
+        return backend().equals("java");
+    }
+
+    private static String backend() {
+        return Server.getInstance()
+                .getSettings()
+                .levelSettings()
+                .levelDBBackend()
+                .toLowerCase(Locale.ROOT);
     }
 }
