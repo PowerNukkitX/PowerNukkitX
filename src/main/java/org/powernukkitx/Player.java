@@ -4853,48 +4853,58 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
 
         if (disconnectScreenMessage == null) disconnectScreenMessage = reason;
 
-        resetInventory();
-        for (var inv : this.windows.keySet()) {
-            if (this.permanentWindows.contains(windows.get(inv))) {
-                playerHandle.setClosingWindowId(Integer.MIN_VALUE);
-                inv.close(this);
-                updateTrackingPositions(true);
+        closeStep("inventory", () -> {
+            resetInventory();
+            for (var inv : this.windows.keySet()) {
+                if (this.permanentWindows.contains(windows.get(inv))) {
+                    playerHandle.setClosingWindowId(Integer.MIN_VALUE);
+                    inv.close(this);
+                    updateTrackingPositions(true);
+                }
             }
-        }
+        });
 
         //handle scoreboardManager#beforePlayerQuit
-        var scoreboardManager = this.getServer().getScoreboardManager();
-        if (scoreboardManager != null) {
-            scoreboardManager.beforePlayerQuit(this);
-        }
+        closeStep("scoreboard", () -> {
+            var scoreboardManager = this.getServer().getScoreboardManager();
+            if (scoreboardManager != null) {
+                scoreboardManager.beforePlayerQuit(this);
+            }
+        });
 
-        releaseShoulderParrots();
+        closeStep("shoulder parrots", this::releaseShoulderParrots);
 
         //dismount horse
-        if (this.riding != null && this.riding.isRideable()) {
-            riding.dismountEntity(this);
-        }
+        closeStep("dismount", () -> {
+            if (this.riding != null && this.riding.isRideable()) {
+                riding.dismountEntity(this);
+            }
+        });
 
-        unloadAllUsedChunk();
+        closeStep("chunks", this::unloadAllUsedChunk);
 
         //call quit event
-        PlayerQuitEvent ev = null;
-        if (this.getName() != null && !this.getName().isEmpty()) {
-            this.server.getPluginManager().callEvent(ev = new PlayerQuitEvent(this, message, true, reason));
-            if (this.fishing != null) {
-                this.stopFishing(false);
-            }
+        final PlayerQuitEvent ev = this.getName() != null && !this.getName().isEmpty()
+            ? new PlayerQuitEvent(this, message, true, reason)
+            : null;
+        if (ev != null) {
+            closeStep("quit event", () -> this.server.getPluginManager().callEvent(ev));
+            closeStep("fishing", () -> {
+                if (this.fishing != null) {
+                    this.stopFishing(false);
+                }
+            });
         }
 
         // Close temporary windows through the normal window-removal path before saving/teardown.
         // Otherwise, shared inventories keep stale viewers after reconnects or UI transitions.
-        this.removeAllWindows(false);
+        closeStep("windows", () -> this.removeAllWindows(false));
 
         if (ev != null && ev.getAutoSave() && this.nbt != null) {
             // Written on the player data thread, which orders it before a rejoin's read
-            this.save(true);
+            closeStep("save", () -> this.save(true));
         }
-        super.close();
+        closeStep("entity", super::close);
 
         this.windows.clear();
         this.hiddenPlayers.clear();
@@ -4944,6 +4954,14 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         // true when the server closes the client connection
         if (this.session.isConnected()) {
             this.session.disconnect(disconnectScreenMessage, false);
+        }
+    }
+
+    private void closeStep(String step, Runnable action) {
+        try {
+            action.run();
+        } catch (Exception | LinkageError | StackOverflowError e) {
+            log.error("Error closing player {} at step '{}'", this.getName(), step, e);
         }
     }
 
