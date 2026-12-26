@@ -13,6 +13,6 @@ public class ItemBordureIndentedBannerPattern extends ItemBannerPattern {
 
     @Override
     public BannerPatternType getPatternType() {
-        return BannerPatternType.BORDER;
+        return BannerPatternType.CURLY_BORDER;
     }
 }
