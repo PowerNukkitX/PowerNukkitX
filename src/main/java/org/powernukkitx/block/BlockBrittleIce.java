@@ -9,6 +9,8 @@ import org.powernukkitx.entity.mob.EntityStray;
 import org.powernukkitx.item.Item;
 import org.powernukkitx.level.GameRule;
 import org.powernukkitx.level.Level;
+import org.powernukkitx.level.Sound;
+import org.powernukkitx.math.AxisAlignedBB;
 import org.powernukkitx.math.BlockFace;
 import org.powernukkitx.math.SimpleAxisAlignedBB;
 
@@ -103,7 +105,9 @@ public class BlockBrittleIce extends BlockIce {
             return;
         }
         if (crack()) {
-            this.getLevel().scheduleUpdate(this, CRACK_INTERVAL);
+            if(!this.getLevel().isUpdateScheduled(this, this)) {
+                this.getLevel().scheduleUpdate(this, CRACK_INTERVAL);
+            }
         }
     }
 
@@ -113,7 +117,7 @@ public class BlockBrittleIce extends BlockIce {
      * @return whether the block is still there
      */
     private boolean crack() {
-        if (addCrack(this)) {
+        if (!isPrimaryStepBlock() || addCrack(this)) {
             return true;
         }
         // a whole sheet can be one crack away from breaking, so walk it with a queue instead of recursing
@@ -130,13 +134,28 @@ public class BlockBrittleIce extends BlockIce {
         return false;
     }
 
+    private boolean isPrimaryStepBlock() {
+        double topY = this.getMaxY();
+        var bounds = new SimpleAxisAlignedBB(this.getMinX(), topY, this.getMinZ(), this.getMaxX(), topY + AxisAlignedBB.collisionEpsilon(topY), this.getMaxZ());
+        for (Entity entity : this.getLevel().getCollidingEntities(bounds)) {
+            var blocks = entity.getTickCachedStepOnBlocks();
+            if (!blocks.isEmpty() && this.equals(blocks.getFirst())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean addCrack(BlockBrittleIce ice) {
+        Level level = ice.getLevel();
         if (ice.getAge() >= AGE_4.getMax()) {
-            ice.getLevel().useBreakOn(ice);
+            level.addSound(ice, Sound.BLOCK_BRITTLE_ICE_BREAK);
+            level.useBreakOn(ice);
             return false;
         }
         ice.setAge(ice.getAge() + 1);
-        ice.getLevel().setBlock(ice, ice, true, false);
+        level.addSound(ice, Sound.BLOCK_BRITTLE_ICE_CRACK);
+        level.setBlock(ice, ice, true, false);
         return true;
     }
 
@@ -144,8 +163,7 @@ public class BlockBrittleIce extends BlockIce {
         // a quarter block of headroom, so someone standing on a carpet or snow layer still counts
         var above = new SimpleAxisAlignedBB(this.x, this.y + 1, this.z, this.x + 1, this.y + 1.25, this.z + 1);
         for (Entity entity : this.getLevel().getNearbyEntities(above)) {
-            if (entity.isOnGround() && canCrack(entity)
-                    && entity.getFloorX() == getFloorX() && entity.getFloorZ() == getFloorZ()) {
+            if (entity.isOnGround() && canCrack(entity)) {
                 return true;
             }
         }

@@ -6,9 +6,10 @@ import org.junit.jupiter.api.Test;
 import org.powernukkitx.ServerMockFixture;
 import org.powernukkitx.block.property.CommonBlockProperties;
 import org.powernukkitx.block.property.enums.DripstoneThickness;
-import org.powernukkitx.entity.mob.EntityStray;
-import org.powernukkitx.entity.mob.EntityZombie;
+import org.powernukkitx.entity.Entity;
+import org.powernukkitx.entity.EntityID;
 import org.powernukkitx.level.Level;
+import org.powernukkitx.level.Position;
 import org.powernukkitx.level.updater.block.BlockStateUpdaters;
 import org.powernukkitx.level.updater.block.LegacyBlockStateHashes;
 import org.powernukkitx.math.BlockFace;
@@ -18,7 +19,6 @@ import org.powernukkitx.utils.HashUtils;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.mock;
 
 /**
  * The 1.26.70 blocks that do more than sit there, and the states older worlds saved without its new properties.
@@ -38,23 +38,43 @@ class DeepFreezeBlocksTest {
         Vector3 pos = new Vector3(4, 90, 4);
         level.setBlock(pos, new BlockBrittleIce());
         level.setBlock(pos.east(), new BlockBrittleIce());
-        EntityZombie zombie = mock(EntityZombie.class);
+        Entity zombie = Entity.createEntity(EntityID.ZOMBIE, new Position(pos.x + 0.9, pos.y + 1, pos.z + 0.5, level));
+        assertNotNull(zombie);
+        try {
+            zombie.onGround = true;
+            // These callbacks run without an entity tick to invalidate the initial cache.
+            zombie.stepOnBlocks = null;
+            assertEquals(List.of(level.getBlock(pos), level.getBlock(pos.east())), zombie.getTickCachedStepOnBlocks());
+            level.getBlock(pos.east()).onEntityStepOn(zombie);
+            assertEquals(0, ((BlockBrittleIce) level.getBlock(pos.east())).getAge());
 
-        for (int age = 1; age <= 3; age++) {
+            for (int age = 1; age <= 3; age++) {
+                level.getBlock(pos).onEntityStepOn(zombie);
+                assertEquals(age, ((BlockBrittleIce) level.getBlock(pos)).getAge());
+            }
             level.getBlock(pos).onEntityStepOn(zombie);
-            assertEquals(age, ((BlockBrittleIce) level.getBlock(pos)).getAge());
+            assertTrue(level.getBlock(pos).isAir());
+            assertEquals(1, ((BlockBrittleIce) level.getBlock(pos.east())).getAge());
+        } finally {
+            zombie.close();
         }
-        level.getBlock(pos).onEntityStepOn(zombie);
-        assertTrue(level.getBlock(pos).isAir());
-        assertEquals(1, ((BlockBrittleIce) level.getBlock(pos.east())).getAge());
     }
 
     @Test
     void straysLeaveBrittleIceAlone() {
         Vector3 pos = new Vector3(8, 90, 8);
         level.setBlock(pos, new BlockBrittleIce());
-        level.getBlock(pos).onEntityStepOn(mock(EntityStray.class));
-        assertEquals(0, ((BlockBrittleIce) level.getBlock(pos)).getAge());
+        Entity stray = Entity.createEntity(EntityID.STRAY, new Position(pos.x + 0.5, pos.y + 1, pos.z + 0.5, level));
+        assertNotNull(stray);
+        try {
+            stray.onGround = true;
+            stray.stepOnBlocks = null;
+            assertEquals(List.of(level.getBlock(pos)), stray.getTickCachedStepOnBlocks());
+            level.getBlock(pos).onEntityStepOn(stray);
+            assertEquals(0, ((BlockBrittleIce) level.getBlock(pos)).getAge());
+        } finally {
+            stray.close();
+        }
     }
 
     @Test
