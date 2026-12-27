@@ -5,7 +5,7 @@ import org.powernukkitx.entity.passive.EntityVillagerV2;
 import org.powernukkitx.level.Sound;
 import org.powernukkitx.nbt.tag.CompoundTag;
 import org.powernukkitx.nbt.tag.ListTag;
-import org.powernukkitx.registry.mappings.MappingRegistries;
+import org.powernukkitx.registry.mappings.LevelSoundEventMappings;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 
@@ -54,7 +54,7 @@ public abstract class Profession {
     }
 
     private static SoundEvent resolveWorkSoundEvent(Sound sound) {
-        Integer id = MappingRegistries.LEVEL_SOUND_EVENT.get().inverse().get(sound.getSound());
+        Integer id = LevelSoundEventMappings.REGISTRY.get().inverse().get(sound.getSound());
         return id == null || id < 0 || id >= SoundEvent.values().length ? SoundEvent.UNDEFINED : SoundEvent.values()[id];
     }
 
