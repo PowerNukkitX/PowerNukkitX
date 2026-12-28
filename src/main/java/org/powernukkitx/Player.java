@@ -2055,14 +2055,16 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
 
     @Override
     protected void checkChunks() {
-        if (this.chunk == null || (this.chunk.getX() != ((int) this.x >> 4) || this.chunk.getZ() != ((int) this.z >> 4))) {
+        int chunkX = this.getChunkX();
+        int chunkZ = this.getChunkZ();
+        if (this.chunk == null || this.chunk.getX() != chunkX || this.chunk.getZ() != chunkZ) {
             if (this.chunk != null) {
                 this.chunk.removeEntity(this);
             }
-            this.chunk = this.level.getChunk((int) this.x >> 4, (int) this.z >> 4, true);
+            this.chunk = this.level.getChunk(chunkX, chunkZ, true);
 
             if (!this.justCreated) {
-                Map<Integer, Player> newChunk = this.level.getChunkPlayers((int) this.x >> 4, (int) this.z >> 4);
+                Map<Integer, Player> newChunk = this.level.getChunkPlayers(chunkX, chunkZ);
                 newChunk.remove(this.getLoaderId());
 
                 for (Player player : new ArrayList<>(this.hasSpawned.values())) {
