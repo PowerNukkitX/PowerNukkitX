@@ -4905,6 +4905,10 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             closeStep("save", () -> this.save(true));
         }
         closeStep("entity", super::close);
+        if (!this.closed) {
+            // EntityDespawnEvent was cancelled or failed, but the player is gone either way
+            closeStep("entity removal", () -> super.close(false));
+        }
 
         this.windows.clear();
         this.hiddenPlayers.clear();
