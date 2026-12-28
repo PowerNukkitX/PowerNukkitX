@@ -10,6 +10,7 @@ import java.lang.management.ThreadInfo;
 @Slf4j
 public class Watchdog extends Thread {
     private static final long EXIT_GRACE_MILLIS = 15_000L;
+    private static final int BUSY_TIMEOUT_FACTOR = 5;
 
     private final Server server;
     private final long time;
@@ -44,7 +45,8 @@ public class Watchdog extends Thread {
             } else if (current != 0) {
                 var now = System.currentTimeMillis();
                 long diff = now - current;
-                if (diff > time && server.getBusyingTime() == -1) {
+                long timeout = server.getBusyingTime() == -1 ? time : time * BUSY_TIMEOUT_FACTOR;
+                if (diff > timeout) {
                     StringBuilder builder = new StringBuilder(
                             "--------- Server stopped responding --------- (" + Math.round(diff / 1000d) + "s)").append('\n')
                             .append("Please report this to PowerNukkitX:").append('\n')
