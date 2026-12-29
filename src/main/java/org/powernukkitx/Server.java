@@ -601,12 +601,12 @@ public class Server {
 
         if (wizardConfig != null && isNewConfig) {
             for (String player : wizardConfig.getWhitelistedPlayers()) {
-                this.whitelist.set(player, true);
+                this.whitelist.set(player.toLowerCase(Locale.ENGLISH), true);
             }
             this.whitelist.save();
 
             for (String op : wizardConfig.getOperators()) {
-                this.operators.set(op, true);
+                this.operators.set(op.toLowerCase(Locale.ENGLISH), true);
             }
             this.operators.save();
         }
