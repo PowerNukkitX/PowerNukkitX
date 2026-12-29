@@ -5881,7 +5881,8 @@ public class Level implements Metadatable, LiquidUpdateAccess {
      * returns a fresh copy.
      * <p>
      * Behaviours running in the same phase can spawn or remove entities: a spawned entity is seen from the
-     * next tick on, and a removed one can still be in the array, so callers must skip closed entities.
+     * next tick on, and a removed one can still be in the array, so callers must skip entities that are closed
+     * or that moved to another level.
      * <p>
      * Safe to call from the AI worker threads of this level. Does not load chunks.
      *
@@ -5925,11 +5926,10 @@ public class Level implements Metadatable, LiquidUpdateAccess {
 
     private Entity[] copyChunkEntities(int chunkX, int chunkZ) {
         IChunk chunk = this.getChunkIfLoaded(chunkX, chunkZ);
-        if (chunk == null) {
+        if (chunk == null || !chunk.hasEntities()) {
             return Entity.EMPTY_ARRAY;
         }
-        Map<Long, Entity> entities = chunk.getEntities();
-        return entities.isEmpty() ? Entity.EMPTY_ARRAY : entities.values().toArray(Entity.EMPTY_ARRAY);
+        return chunk.getEntities().values().toArray(Entity.EMPTY_ARRAY);
     }
 
     public Map<Long, BlockEntity> getChunkBlockEntities(int X, int Z) {

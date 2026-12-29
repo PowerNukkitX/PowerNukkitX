@@ -229,7 +229,8 @@ public abstract class Entity extends Location implements Metadatable, EntityID {
     public boolean despawnable;
     protected int lastPlayerNearbyTick = 0;
     public double highestPosition;
-    public boolean closed = false;
+    // Read by the parallel AI phase while another thread may close the entity
+    public volatile boolean closed = false;
     public boolean noClip = false;
     private boolean collisionEnabled = true;
     /**

@@ -50,7 +50,7 @@ public class NearestEntitySensor implements ISensor {
         for (int chunkX = minChunkX; chunkX <= maxChunkX; ++chunkX) {
             for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; ++chunkZ) {
                 for (Entity e : level.getSensorEntities(chunkX, chunkZ)) {
-                    if (e.isClosed()) continue;
+                    if (e.isClosed() || e.getLevel() != level) continue;
                     if(entityClass.isAssignableFrom(e.getClass())) {
                         double distanceSquared = entity.distanceSquared(e);
                         if (distanceSquared <= rangeSquared && distanceSquared >= minRangeSquared) {

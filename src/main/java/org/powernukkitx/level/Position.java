@@ -20,7 +20,8 @@ import java.util.Set;
 
 @Slf4j
 public class Position extends NamedPosition {
-    public Level level;
+    // Read by the parallel AI phase while another thread may move the entity to another level
+    public volatile Level level;
 
     public Position() {
         this(0, 0, 0, null);
