@@ -15,9 +15,13 @@ public class PlayerToggleArmorVisibilityRequestHandler implements PacketHandler<
         if (!player.spawned || player.isArmorHidden() == packet.isHideArmor()) {
             return;
         }
+        if (!holder.getPlayerHandle().packetRateLimiter.tryWorldInteraction()) {
+            return;
+        }
         PlayerToggleArmorVisibilityEvent event = new PlayerToggleArmorVisibilityEvent(player, packet.isHideArmor());
         server.getPluginManager().callEvent(event);
-        if (!event.isCancelled()) {
+        // A listener may have closed the player without cancelling the event
+        if (!event.isCancelled() && player.spawned) {
             player.setArmorHidden(packet.isHideArmor());
         }
     }

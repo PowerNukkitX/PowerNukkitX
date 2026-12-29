@@ -3638,7 +3638,9 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
 
     /**
      * Shows or hides the player's armor for the other players. The player's own view follows the setting
-     * of their client and does not change.
+     * of their client and does not change. Elytra, mob heads and carved pumpkins stay visible, as in vanilla.
+     * <p>
+     * The saved player data is loaded after {@link PlayerLoginEvent} and replaces a value set during it.
      *
      * @param hidden whether the other players stop seeing the armor
      * @see #isArmorHidden()
@@ -3649,7 +3651,10 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         }
         this.pnxExtraNbt.putBoolean(HIDE_ARMOR_TAG, hidden);
         this.pnxExtraDirty = true;
-        this.getInventory().sendArmorContents(this.getViewers().values());
+        // No inventory before the player data is loaded and after the player is closed
+        if (this.getInventory() != null) {
+            this.getInventory().sendArmorContents(this.getViewers().values());
+        }
     }
 
     public void sendSettings() {

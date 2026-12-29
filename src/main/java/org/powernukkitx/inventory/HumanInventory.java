@@ -636,17 +636,17 @@ public class HumanInventory extends BaseInventory {
 
     /**
      * The armor as the other players see it. The protocol library cannot write the HIDE_ARMOR actor flag,
-     * so hidden armor is sent as empty slots.
+     * so hidden armor is sent as empty slots. Elytra, mob heads and carved pumpkins are not armor and stay visible.
      */
     private MobArmorEquipmentPacket createArmorPacket(Item[] armor) {
         final boolean hidden = this.getHolder().getEntity() instanceof Player player && player.isArmorHidden();
 
         final MobArmorEquipmentPacket packet = new MobArmorEquipmentPacket();
         packet.setTargetRuntimeID(this.getHolder().getEntity().runtimeId());
-        packet.setHead(hidden ? ItemData.AIR : armor[0].toNetwork());
-        packet.setTorso(hidden ? ItemData.AIR : armor[1].toNetwork());
-        packet.setLegs(hidden ? ItemData.AIR : armor[2].toNetwork());
-        packet.setFeet(hidden ? ItemData.AIR : armor[3].toNetwork());
+        packet.setHead(hidden && armor[0].isArmor() ? ItemData.AIR : armor[0].toNetwork());
+        packet.setTorso(hidden && armor[1].isArmor() ? ItemData.AIR : armor[1].toNetwork());
+        packet.setLegs(hidden && armor[2].isArmor() ? ItemData.AIR : armor[2].toNetwork());
+        packet.setFeet(hidden && armor[3].isArmor() ? ItemData.AIR : armor[3].toNetwork());
         packet.setBody(ItemData.AIR);
         return packet;
     }
