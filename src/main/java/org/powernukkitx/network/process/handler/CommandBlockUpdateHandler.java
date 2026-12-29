@@ -43,6 +43,16 @@ public class CommandBlockUpdateHandler implements PacketHandler<CommandBlockUpda
                 }
                 BlockEntity blockEntity = playerHandle.player.level.getBlockEntity(cmdBlockPos);
                 if (blockEntity instanceof BlockEntityCommandBlock commandBlock) {
+                    String cmd = packet.getCommand();
+                    if (cmd != null && cmd.length() > 32768) {
+                        log.debug("Player {} sent an oversized command block command", playerHandle.getUsername());
+                        return;
+                    }
+                    int tickDelay = packet.getTickDelay();
+                    if (tickDelay < 0 || tickDelay > 1_000_000) {
+                        log.debug("Player {} sent an unsupported command block delay ({})", playerHandle.getUsername(), tickDelay);
+                        return;
+                    }
                     Block cmdBlock = commandBlock.getLevelBlock();
 
                     //change commandblock type
@@ -69,24 +79,15 @@ public class CommandBlockUpdateHandler implements PacketHandler<CommandBlockUpda
                     boolean conditional = blockCommandData.isConditional();
                     cmdBlock.setPropertyValue(CommonBlockProperties.CONDITIONAL_BIT, conditional);
 
-                    String cmd = packet.getCommand();
-                    if (cmd != null && cmd.length() > 32768) {
-                        log.debug("Player {} sent an oversized command block command", playerHandle.getUsername());
-                        return;
-                    }
                     String name = packet.getName();
                     if (name != null && name.length() > 64) {
                         name = name.substring(0, 64);
-                    }
-                    long tickDelay = packet.getTickDelay();
-                    if (tickDelay < 0 || tickDelay > 1_000_000) {
-                        tickDelay = 0;
                     }
                     commandBlock.setCommand(cmd);
                     commandBlock.setName(name);
                     commandBlock.setTrackOutput(packet.isTrackOutput());
                     commandBlock.setConditional(conditional);
-                    commandBlock.setTickDelay((int) tickDelay);
+                    commandBlock.setTickDelay(tickDelay);
                     commandBlock.setExecutingOnFirstTick(packet.isExecuteOnFirstTick());
 
                     //redstone mode / auto

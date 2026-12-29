@@ -6,6 +6,7 @@ import org.powernukkitx.block.BlockStructureBlock;
 import org.powernukkitx.block.property.enums.StructureBlockType;
 import org.powernukkitx.blockentity.BlockEntity;
 import org.powernukkitx.blockentity.BlockEntityStructureBlock;
+import org.powernukkitx.inventory.StructBlockInventory;
 import org.powernukkitx.math.Vector3;
 import org.powernukkitx.network.process.PacketHandler;
 import org.powernukkitx.network.process.PlayerSessionHolder;
@@ -29,6 +30,11 @@ public class StructureBlockUpdateHandler implements PacketHandler<StructureBlock
                     packet.getBlockPosition().getZ()
             );
             if (!playerHandle.player.canInteract(blockPosition.add(0.5, 0.5, 0.5))) {
+                // The client already closed the editor, so its window must not stay open here
+                if (playerHandle.player.getTopWindow().orElse(null) instanceof StructBlockInventory editor
+                        && editor.getHolder().asBlockVector3().equals(blockPosition.asBlockVector3())) {
+                    playerHandle.player.finishEditorWindow(editor);
+                }
                 return;
             }
             BlockEntity blockEntity = playerHandle.player.level.getBlockEntity(blockPosition);

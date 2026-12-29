@@ -77,9 +77,9 @@ public class NetworkPacketHandler implements BedrockPacketHandler {
             }
             try {
                 packetHandler.handle(packet, this.session, this.server);
-            } catch (Throwable t) {
+            } catch (Exception e) {
                 log.warn("Exception while handling {} from {}", packet.getClass().getSimpleName(),
-                        this.session.getSession().getSocketAddress(), t);
+                        this.session.getSession().getSocketAddress(), e);
                 // Do not close the session: a single bad packet must not take the connection down.
             }
             return PacketSignal.HANDLED;
@@ -102,9 +102,9 @@ public class NetworkPacketHandler implements BedrockPacketHandler {
         }
         try {
             packetHandler.handle(packet, this.session, this.server);
-        } catch (Throwable t) {
+        } catch (Exception e) {
             log.warn("Exception while handling {} from {}", packet.getClass().getSimpleName(),
-                    this.session.getSession().getSocketAddress(), t);
+                    this.session.getSession().getSocketAddress(), e);
             // Do not close the session: a single bad packet must not take the connection down.
         }
     }

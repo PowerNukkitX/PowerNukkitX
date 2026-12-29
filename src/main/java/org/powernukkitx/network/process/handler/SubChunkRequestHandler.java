@@ -14,6 +14,7 @@ import org.powernukkitx.network.process.PacketHandler;
 import org.powernukkitx.network.process.PlayerSessionHolder;
 import org.powernukkitx.network.process.SessionState;
 import org.powernukkitx.network.process.cache.ClientBlobCacheManager;
+import org.powernukkitx.scheduler.ServerScheduler;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.nbt.NBTOutputStream;
 import org.cloudburstmc.nbt.NbtUtils;
@@ -29,9 +30,11 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufOutputStream;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.PooledByteBufAllocator;
-import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 
 /**
  * Handles client subchunk requests and serializes the requested chunk data.
@@ -41,12 +44,11 @@ import java.io.IOException;
 public class SubChunkRequestHandler implements PacketHandler<SubChunkRequestPacket> {
 
     /**
-     * Upper bound on the number of subchunks answered from one request. The protocol allows 8129
-     * offsets and every answered entry serializes a full subchunk, so a maximal request would cost
-     * tens of megabytes and a lot of level-thread time per packet. Legitimate clients only batch
-     * the sections around the player; anything beyond this is dropped and requested again later.
+     * Number of subchunks answered at once. The protocol allows 8129 offsets and every answered entry
+     * serializes a full subchunk, so a maximal request would cost tens of megabytes and a lot of
+     * level-thread time in one tick. The rest of a larger request is answered in later ticks.
      */
-    private static final int MAX_SUB_CHUNKS_PER_REQUEST = 1024;
+    private static final int MAX_SUB_CHUNKS_PER_BATCH = 1024;
 
     @Override
     public void handle(SubChunkRequestPacket packet, PlayerSessionHolder holder, Server server) {
@@ -55,20 +57,25 @@ public class SubChunkRequestHandler implements PacketHandler<SubChunkRequestPack
         if (player == null || holder.getState() != SessionState.CHUNKS) return;
 
         final Level level = player.getLevel();
+        // Every distinct offset is answered once
+        final List<Vector3i> offsets = new ArrayList<>(new LinkedHashSet<>(packet.getSubChunkPosOffsetList()));
 
         if (server.isLevelThreadMode()) {
-            level.getScheduler().scheduleTask(() -> handleOnLevelOwner(packet, holder, player, level));
+            level.getScheduler().scheduleTask(() -> handleOnLevelOwner(packet, offsets, holder, player, level, server));
             return;
         }
 
-        handleOnLevelOwner(packet, holder, player, level);
+        handleOnLevelOwner(packet, offsets, holder, player, level, server);
     }
 
+    /** Answers the first batch of {@code offsets} and schedules the remaining ones on the same thread. */
     private void handleOnLevelOwner(
             SubChunkRequestPacket packet,
+            List<Vector3i> offsets,
             PlayerSessionHolder holder,
             Player player,
-            Level level
+            Level level,
+            Server server
     ) {
         if (holder.isDisconnected()
                 || holder.getState() != SessionState.CHUNKS
@@ -76,6 +83,13 @@ public class SubChunkRequestHandler implements PacketHandler<SubChunkRequestPack
                 || !player.isConnected()
                 || player.getLevel() != level) {
             return;
+        }
+
+        if (offsets.size() > MAX_SUB_CHUNKS_PER_BATCH) {
+            final List<Vector3i> remaining = offsets.subList(MAX_SUB_CHUNKS_PER_BATCH, offsets.size());
+            offsets = offsets.subList(0, MAX_SUB_CHUNKS_PER_BATCH);
+            final ServerScheduler scheduler = server.isLevelThreadMode() ? level.getScheduler() : server.getScheduler();
+            scheduler.scheduleTask(() -> handleOnLevelOwner(packet, remaining, holder, player, level, server));
         }
 
         final DimensionType dimensionType = packet.getDimensionType();
@@ -87,7 +101,7 @@ public class SubChunkRequestHandler implements PacketHandler<SubChunkRequestPack
         responsePacket.setCenterPos(centerPos);
 
         if (dimensionType.getValue() != level.getDimension()) {
-            for (Vector3i offsetPos : packet.getSubChunkPosOffsetList()) {
+            for (Vector3i offsetPos : offsets) {
                 responsePacket.getSubChunkData().add(createFailureData(offsetPos, SubChunkRequestResult.WRONG_DIMENSION));
             }
 
@@ -106,17 +120,8 @@ public class SubChunkRequestHandler implements PacketHandler<SubChunkRequestPack
         responsePacket.setCacheEnabled(cacheEnabled);
 
         try {
-            final ObjectOpenHashSet<Vector3i> answeredPositions = new ObjectOpenHashSet<>();
-            for (Vector3i offsetPos : packet.getSubChunkPosOffsetList()) {
-                if (answeredPositions.size() >= MAX_SUB_CHUNKS_PER_REQUEST) {
-                    break;
-                }
-
+            for (Vector3i offsetPos : offsets) {
                 final Vector3i subChunkPos = centerPos.add(offsetPos);
-                if (!answeredPositions.add(subChunkPos)) {
-                    continue;
-                }
-
                 final int subChunkY = subChunkPos.getY();
 
                 if (subChunkY < dimensionData.getMinSectionY() || subChunkY > dimensionData.getMaxSectionY()) {

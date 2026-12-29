@@ -17,13 +17,21 @@ import org.powernukkitx.math.Vector3f;
 import org.powernukkitx.network.process.PacketHandler;
 import org.powernukkitx.network.process.PacketHandlerRegistry;
 import org.powernukkitx.network.process.PlayerSessionHolder;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import lombok.extern.slf4j.Slf4j;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.PlayerActionType;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
 import org.cloudburstmc.protocol.bedrock.data.PlayerBlockActionData;
 import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
+import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.ItemStackRequest;
+import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.ItemStackRequestAction;
+import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.ItemStackRequestActionType;
+import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.response.ItemStackNetResult;
+import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.response.ItemStackResponseInfo;
+import org.cloudburstmc.protocol.bedrock.data.payload.inventory.net.ItemStackRequestId;
 import org.cloudburstmc.protocol.bedrock.packet.ItemStackRequestPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ItemStackResponsePacket;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
 
 /**
@@ -233,11 +241,11 @@ public class PlayerAuthInputHandler implements PacketHandler<PlayerAuthInputPack
 
     private static void handleBlockActionsAndItemStackRequest(PlayerAuthInputPacket packet, PlayerSessionHolder holder, Server server, Player player) {
         // the override toggle ensures that an external source implements server authoritative block breaking, defaults to false
-        if (!packet.getPlayerBlockActions().isEmpty() && !server.getSettings().miscSettings().overrideServerAuthBlockBreaking()) {
-            if (packet.getPlayerBlockActions().size() > 64) {
-                log.debug("Player {} sent too many block actions ({})", player.getName(), packet.getPlayerBlockActions().size());
-                return;
-            }
+        boolean handleBlockActions = !packet.getPlayerBlockActions().isEmpty() && !server.getSettings().miscSettings().overrideServerAuthBlockBreaking();
+        boolean tooManyBlockActions = handleBlockActions && packet.getPlayerBlockActions().size() > 64;
+        if (tooManyBlockActions) {
+            log.debug("Player {} sent too many block actions ({})", player.getName(), packet.getPlayerBlockActions().size());
+        } else if (handleBlockActions) {
             final PlayerHandle playerHandle = new PlayerHandle(player);
             for (PlayerBlockActionData action : packet.getPlayerBlockActions()) {
                 //hack Since version 1.19.70, the Creative Mode Sword client no longer sends PREDITIC_DESTROY_BLOCK, but still sends START_DESTROY_BLOCK, filtering out
@@ -287,10 +295,27 @@ public class PlayerAuthInputHandler implements PacketHandler<PlayerAuthInputPack
 
         // As of 1.18 this is now used for sending item stack requests such as when mining a block.
         if (packet.getItemStackRequest() != null) {
+            if (tooManyBlockActions && minesBlock(packet.getItemStackRequest())) {
+                final ItemStackResponsePacket rejection = new ItemStackResponsePacket();
+                rejection.getResponses().add(new ItemStackResponseInfo(ItemStackNetResult.ERROR,
+                        new ItemStackRequestId(packet.getItemStackRequest().getClientRequestId()), new ObjectArrayList<>()));
+                player.sendPacket(rejection);
+                return;
+            }
             final ItemStackRequestPacket itemStackRequestPacket = new ItemStackRequestPacket();
             itemStackRequestPacket.getRequests().add(packet.getItemStackRequest());
             PacketHandlerRegistry.getPacketHandler(ItemStackRequestPacket.class).handle(itemStackRequestPacket, holder, server);
         }
+    }
+
+    /** Whether the request reports the tool wear of a block broken by the block actions of the same packet. */
+    private static boolean minesBlock(ItemStackRequest request) {
+        for (ItemStackRequestAction action : request.getActions()) {
+            if (action.getType() == ItemStackRequestActionType.SCREEN_HUD_MINE_BLOCK) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void syncMountedPlayerRotationFromInput(Player player, PlayerAuthInputPacket pk) {

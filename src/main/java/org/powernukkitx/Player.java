@@ -5485,6 +5485,9 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
             this.setDataProperty(ActorDataTypes.PLAYER_LAST_DEATH_POS, new BlockVector3(this.getFloorX(), this.getFloorY(), this.getFloorZ()).toNetwork());
 
             this.pendingRespawnPosition = null;
+            // The credits end with the death, otherwise the next exit portal would neither show them nor teleport
+            this.showingCredits = false;
+            this.pendingEndPortalDestination = null;
 
             RespawnPacket pk = new RespawnPacket();
             pk.setPosition(Vector3f.from(
