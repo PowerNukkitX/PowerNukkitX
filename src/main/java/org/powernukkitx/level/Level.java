@@ -5749,13 +5749,13 @@ public class Level implements Metadatable, LiquidUpdateAccess {
      * level, never from sensors.
      * <p>
      * Entities added or removed by {@code action} during the walk may or may not be visited. An entity that
-     * moves to another chunk during the walk can be visited twice, or missed. The visit order is unspecified.
+     * moves to another chunk or Y section during the walk can be visited twice, or missed. The visit order is unspecified.
      *
      * @param bb         the box to search; entities only touching it on a face are not visited
      * @param exclude    an entity to skip, usually the one asking, or {@code null} to skip none
      * @param loadChunks whether chunks under {@code bb} that are not loaded should be loaded; when
      *                   {@code false} they are skipped
-     * @param action     called once for each matching entity; never receives {@code null}
+     * @param action     called for each matching entity; never receives {@code null}
      */
     public void forEachNearbyEntity(@NotNull AxisAlignedBB bb, @Nullable Entity exclude, boolean loadChunks,
                                     @NotNull Consumer<? super Entity> action) {
