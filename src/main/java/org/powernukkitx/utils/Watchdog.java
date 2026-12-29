@@ -1,6 +1,5 @@
 package org.powernukkitx.utils;
 
-import org.powernukkitx.PowerNukkitX;
 import org.powernukkitx.Server;
 import lombok.extern.slf4j.Slf4j;
 
@@ -63,7 +62,7 @@ public class Watchdog extends Thread {
                     }
                     builder.append("---------------------------------------------").append('\n');
                     log.error(builder.toString());
-                    CrashReport.write(Path.of(PowerNukkitX.DATA_PATH), "The server stopped responding for " + Math.round(diff / 1000d) + "s", null, builder.toString());
+                    CrashReport.write(Path.of(this.server.getDataPath()), "The server stopped responding for " + Math.round(diff / 1000d) + "s", null, builder.toString());
                     responding = false;
                     this.server.forceShutdown();
                 }

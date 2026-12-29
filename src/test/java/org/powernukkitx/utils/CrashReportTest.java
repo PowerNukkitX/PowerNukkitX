@@ -3,12 +3,19 @@ package org.powernukkitx.utils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mockito;
+import org.powernukkitx.Server;
+import org.powernukkitx.ServerMockFixture;
+import org.powernukkitx.level.Level;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 class CrashReportTest {
 
@@ -121,5 +128,74 @@ class CrashReportTest {
         Assertions.assertEquals(
                 List.of("-Xmx4G", "-Ddb.password=" + CrashReport.MASK, "-Dpnx.logs.dir=logs", "-XX:+UseZGC"),
                 CrashReport.maskJvmArguments(List.of("-Xmx4G", "-Ddb.password=secret", "-Dpnx.logs.dir=logs", "-XX:+UseZGC")));
+    }
+
+    @Test
+    void nestedValuesOfASecretKeyAreLeftOut() throws Exception {
+        Path config = Files.writeString(dataPath.resolve("pnx.yml"), """
+                network:
+                  tokens:
+                    - leak-1
+                # comment
+                    - leak-2
+                  privateKey: |
+                    leak-3
+
+                    leak-4
+                  webhooks:
+                  - leak-5
+                  servers:
+                    - secret:
+                        leak-6
+                      name: main
+                  motd: Hello
+                """, StandardCharsets.UTF_8);
+
+        Assertions.assertEquals("""
+                network:
+                  tokens:
+                    <hidden>
+                # comment
+                  privateKey: <hidden>
+
+                  webhooks:
+                    <hidden>
+                  servers:
+                    - secret:
+                        <hidden>
+                      name: main
+                  motd: Hello
+                """, CrashReport.maskedConfig(config));
+    }
+
+    @Test
+    void passwordsInsideUrlsAreMasked() {
+        Assertions.assertEquals("  url: http://<hidden>@host/path", CrashReport.maskProperty("  url: http://user:p@ss@host/path"));
+        Assertions.assertEquals("  - turn:<hidden>@host:3478", CrashReport.maskProperty("  - turn:user:password@host:3478"));
+        Assertions.assertEquals("  - stun:host:3478", CrashReport.maskProperty("  - stun:host:3478"));
+        Assertions.assertEquals("  motd: me @ home", CrashReport.maskProperty("  motd: me @ home"));
+        Assertions.assertEquals(
+                List.of("-Dhttp.proxy=http://<hidden>@host", "-javaagent:<hidden>@host"),
+                CrashReport.maskJvmArguments(List.of("-Dhttp.proxy=http://user:pass@host", "-javaagent:agent.jar=http://user:pass@host")));
+    }
+
+    @Test
+    void fatalErrorOnALevelThreadWritesAReport() throws Exception {
+        ServerMockFixture.boot();
+        Level level = Mockito.spy(ServerMockFixture.level);
+        Server server = Mockito.mock(Server.class);
+        Mockito.when(server.getDataPath()).thenReturn(dataPath.toString());
+        Mockito.doReturn(server).when(level).getServer();
+        Mockito.doThrow(new StackOverflowError("level died")).when(level).tickAndAdjustTickRate(Mockito.anyInt());
+        Method doTick = Level.class.getDeclaredMethod("doTick", GameLoop.class);
+        doTick.setAccessible(true);
+
+        InvocationTargetException thrown = Assertions.assertThrows(InvocationTargetException.class,
+                () -> doTick.invoke(level, GameLoop.builder().onTick(loop -> {}).build()));
+
+        Assertions.assertInstanceOf(StackOverflowError.class, thrown.getCause());
+        try (Stream<Path> reports = Files.list(dataPath.resolve(CrashReport.DIRECTORY))) {
+            Assertions.assertTrue(Files.readString(reports.findFirst().orElseThrow()).contains("StackOverflowError: level died"));
+        }
     }
 }

@@ -46,6 +46,8 @@ public final class CrashReport {
     static final String MASK = "<hidden>";
 
     private static final Pattern SENSITIVE_KEY = Pattern.compile("(?i).*(pass|secret|token|key|webhook).*");
+    /** Everything between a scheme or user name and the last {@code @} of a word, as in {@code http://user:password@host}. */
+    private static final Pattern USER_INFO = Pattern.compile("([\\w+.%-]+:(?://)?)\\S*@");
     private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss");
 
     private CrashReport() {
@@ -81,7 +83,11 @@ public final class CrashReport {
             log.error("A crash report was written to {}", file.toAbsolutePath());
             return file;
         } catch (Throwable t) {
-            log.error("Failed to write the crash report", t);
+            try {
+                log.error("Failed to write the crash report", t);
+            } catch (Throwable ignored) {
+                // Logging can fail too, for example when the JVM is out of memory; the caller still has to shut down
+            }
             return null;
         }
     }
@@ -162,14 +168,42 @@ public final class CrashReport {
     /**
      * The config file line by line, with the value of every key that looks secret replaced. Works for both
      * {@code pnx.yml} ({@code key: value}) and {@code .properties} files ({@code key=value} or {@code key: value}).
+     * Lists, nested keys and multiline text below a secret key are left out, and passwords inside URLs are replaced.
      */
     static String maskedConfig(Path file) throws IOException {
         if (!Files.isRegularFile(file)) {
             return "Not found\n";
         }
         StringBuilder builder = new StringBuilder();
+        // Column of the secret key whose nested lines are being skipped, -1 outside of one
+        int secretColumn = -1;
+        boolean announceSkipped = false;
         for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+            String content = line.stripLeading();
+            int column = line.length() - content.length();
+            if (secretColumn >= 0 && !content.isEmpty()) {
+                // YAML lets the items of a list start in the same column as their key
+                if (column > secretColumn || column == secretColumn && content.startsWith("-")) {
+                    if (announceSkipped) {
+                        builder.append(" ".repeat(secretColumn + 2)).append(MASK).append('\n');
+                        announceSkipped = false;
+                    }
+                    continue;
+                }
+                // A comment can sit further left without ending the value
+                if (!content.startsWith("#")) {
+                    secretColumn = -1;
+                }
+            }
             builder.append(maskProperty(line)).append('\n');
+            int separator = separatorOf(line);
+            if (separator >= 0 && SENSITIVE_KEY.matcher(line.substring(0, separator)).matches()) {
+                while (line.startsWith("- ", column)) {
+                    column += 2;
+                }
+                secretColumn = column;
+                announceSkipped = line.substring(separator + 1).isBlank();
+            }
         }
         return builder.toString();
     }
@@ -177,23 +211,31 @@ public final class CrashReport {
     static List<String> maskJvmArguments(List<String> arguments) {
         List<String> masked = new ArrayList<>(arguments.size());
         for (String argument : arguments) {
-            masked.add(argument.startsWith("-D") ? "-D" + maskProperty(argument.substring(2)) : argument);
+            masked.add(argument.startsWith("-D") ? "-D" + maskProperty(argument.substring(2)) : maskUserInfo(argument));
         }
         return masked;
     }
 
     static String maskProperty(String line) {
-        int equals = line.indexOf('=');
-        int colon = line.indexOf(':');
-        int separator = equals < 0 ? colon : colon < 0 ? equals : Math.min(equals, colon);
-        if (separator < 0 || line.trim().startsWith("#")) {
-            return line;
-        }
-        String key = line.substring(0, separator).trim();
-        if (!SENSITIVE_KEY.matcher(key).matches() || line.substring(separator + 1).isBlank()) {
-            return line;
+        int separator = separatorOf(line);
+        if (separator < 0 || !SENSITIVE_KEY.matcher(line.substring(0, separator)).matches() || line.substring(separator + 1).isBlank()) {
+            return maskUserInfo(line);
         }
         return line.substring(0, separator + 1) + (line.charAt(separator) == ':' ? " " : "") + MASK;
+    }
+
+    /** Index of the character between key and value, or -1 if the line is a comment or has no key. */
+    private static int separatorOf(String line) {
+        if (line.trim().startsWith("#")) {
+            return -1;
+        }
+        int equals = line.indexOf('=');
+        int colon = line.indexOf(':');
+        return equals < 0 ? colon : colon < 0 ? equals : Math.min(equals, colon);
+    }
+
+    private static String maskUserInfo(String text) {
+        return USER_INFO.matcher(text).replaceAll("$1" + MASK + "@");
     }
 
     private static String threadDump() {

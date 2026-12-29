@@ -143,6 +143,7 @@ import org.jetbrains.annotations.Nullable;
 import java.awt.*;
 import java.io.File;
 import java.lang.ref.SoftReference;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.List;
 import java.util.Queue;
@@ -1996,6 +1997,10 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             tickAndAdjustTickRate(gameLoop.getTick());
         } catch (Exception e) {
             log.error("Failed to tick levelThread for {}", getName(), e);
+        } catch (Throwable t) {
+            // Fatal: this level stops ticking while the main loop goes on, so neither it nor the watchdog reports it
+            CrashReport.write(Path.of(getServer().getDataPath()), "The thread of level " + getName() + " stopped because of an uncaught exception", t, null);
+            throw t;
         }
     }
 
