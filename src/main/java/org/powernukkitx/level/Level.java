@@ -761,10 +761,15 @@ public class Level implements Metadatable, LiquidUpdateAccess {
      */
     public static @NotNull Vector3 getBlockXYZ(long chunkHash, int blockHash, @NotNull Level level) {
         int hi = (byte) (blockHash >>> 16);
-        int y = level.ensureY((short) blockHash);
+        int y = level.ensureY(localBlockHashY(blockHash));
         int x = (hi & 0xF) + (getHashX(chunkHash) << 4);
         int z = ((hi >> 4) & 0xF) + (getHashZ(chunkHash) << 4);
         return new Vector3(x, y, z);
+    }
+
+    /** The Y coordinate packed by {@link #localBlockHash(int, int, int, int, Level)}, not clamped to the height bounds. */
+    static int localBlockHashY(int blockHash) {
+        return (short) blockHash;
     }
 
     public static int chunkBlockHash(int x, int y, int z) {
@@ -2760,7 +2765,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
         }
     }
 
-    private void sendChangedBlocks(long chunkIndex, Player[] target, Int2ObjectOpenHashMap<Object> blocks) {
+    void sendChangedBlocks(long chunkIndex, Player[] target, Int2ObjectOpenHashMap<Object> blocks) {
         if (target.length == 0 || blocks.isEmpty()) return;
 
         Int2ObjectOpenHashMap<IntArrayList> changesBySubChunk = SubChunkChanges.groupBySubChunk(blocks.keySet(),
@@ -2784,7 +2789,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
                 // Same decoding as getBlockXYZ(long, int, Level), without allocating a Vector3
                 int hi = (byte) (blockHash >>> 16);
                 int x = (hi & 0xF) + (chunkX << 4);
-                int y = ensureY((short) blockHash - 64);
+                int y = ensureY(localBlockHashY(blockHash));
                 int z = ((hi >> 4) & 0xF) + (chunkZ << 4);
                 int runtimeId = getBlockRuntimeId(x, y, z, layer);
                 if (runtimeId == Integer.MIN_VALUE) continue;

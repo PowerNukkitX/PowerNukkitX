@@ -24,8 +24,7 @@ final class SubChunkChanges {
         IntIterator iterator = blockHashes.iterator();
         while (iterator.hasNext()) {
             int blockHash = iterator.nextInt();
-            // Same Y decoding as Level#getBlockXYZ, without allocating a Vector3
-            int y = Math.max(Math.min((short) blockHash - 64, maxHeight), minHeight);
+            int y = Math.max(Math.min(Level.localBlockHashY(blockHash), maxHeight), minHeight);
             int subChunkY = y >> 4;
             IntArrayList hashes = bySubChunk.get(subChunkY);
             if (hashes == null) {

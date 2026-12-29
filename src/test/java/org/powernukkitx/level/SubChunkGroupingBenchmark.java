@@ -43,8 +43,7 @@ public class SubChunkGroupingBenchmark {
             int z = random.nextInt(16);
             int y = MIN_HEIGHT + random.nextInt(MAX_HEIGHT - MIN_HEIGHT + 1);
             byte hi = (byte) (x + (z << 4));
-            short lo = (short) (y + 64);
-            hashes.add((hi & 0xFF) << 16 | lo);
+            hashes.add((hi & 0xFF) << 16 | (y & 0xFFFF));
         }
     }
 
@@ -53,7 +52,7 @@ public class SubChunkGroupingBenchmark {
         Map<Integer, List<Integer>> bySubChunk = new HashMap<>();
         for (int blockHash : hashes) {
             // the old code allocated a Vector3 through Level#getBlockXYZ to read Y
-            Vector3 position = new Vector3(blockHash >>> 16 & 0xF, Math.max(Math.min((short) blockHash - 64, MAX_HEIGHT), MIN_HEIGHT), blockHash >>> 20 & 0xF);
+            Vector3 position = new Vector3(blockHash >>> 16 & 0xF, Math.max(Math.min((short) blockHash, MAX_HEIGHT), MIN_HEIGHT), blockHash >>> 20 & 0xF);
             int subChunkY = position.getFloorY() >> 4;
             bySubChunk.computeIfAbsent(subChunkY, ignored -> new ArrayList<>()).add(blockHash);
         }
