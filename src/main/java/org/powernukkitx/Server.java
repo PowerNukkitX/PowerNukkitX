@@ -277,7 +277,6 @@ public class Server {
     private final String dataPath;
     private final String pluginPath;
     public final String structurePath;
-    private final Set<UUID> uniquePlayers = ConcurrentHashMap.newKeySet();
     private final Map<InetSocketAddress, Player> players = new ConcurrentHashMap<>();
     private final Queue<Player> idleInbound = PlatformDependent.newMpscQueue();
     private volatile boolean waitingForTick;
@@ -1258,9 +1257,6 @@ public class Server {
     }
 
     public void start() {
-        // Console commands run as tasks of the internal plugin, so lines typed while loading stay
-        // queued until it and the other plugins are enabled
-        this.console.setExecutingCommands(true);
         this.loginService.warmUp();
         this.warmLoginPackets();
         for (BanEntry entry : this.getIPBans().getEntires().values()) {
@@ -1283,6 +1279,9 @@ public class Server {
 
         this.network.setState(NetworkState.STARTED);
         this.network.updatePong(this.network.getPong());
+
+        // Lines typed while loading stay queued until plugins are enabled and have seen ServerStartedEvent
+        this.console.setExecutingCommands(true);
 
         this.chunkPublisherExecutor.scheduleWithFixedDelay(() -> {
             for (Player player : this.players.values()) {
@@ -2052,7 +2051,6 @@ public class Server {
         }
 
         this.players.put(socketAddress, player);
-        this.uniquePlayers.add(player.getUniqueId());
     }
 
     @ApiStatus.Internal
@@ -2282,16 +2280,14 @@ public class Server {
     }
 
     /**
-     * Get all unique player UUIDs that have connected to the server during the
-     * current uptime.
-     * <p>
-     * A UUID is added once the player is connected and is never removed until the server restarts, so the
-     * set grows with the number of different players seen during this uptime.
+     * The server does not track unique players: the set would grow without bound and nothing reads it.
      *
-     * @return Set of UUIDs
+     * @return always an empty set that cannot be modified
+     * @deprecated listen to {@link org.powernukkitx.event.player.PlayerJoinEvent} and keep the UUIDs you need
      */
+    @Deprecated
     public Set<UUID> getUniquePlayers() {
-        return uniquePlayers;
+        return Collections.emptySet();
     }
 
     /**
