@@ -320,11 +320,23 @@ public class CreativeItemRegistry implements ItemID, IRegistry<Integer, Item, It
     }
 
     /**
+     * Whether an entry with the item's identifier is already listed. The identifier is read once: building
+     * the item's definition converts its components to network NBT.
+     */
+    private static boolean isListed(Item item) {
+        String identifier = item.getItemDefinition().getIdentifier();
+        for (CreativeItemEntryPayload data : ITEM_DATA) {
+            if (identifier.equals(data.getItemInstance().getDefinition().getIdentifier())) return true;
+        }
+        return false;
+    }
+
+    /**
      * Register a creative item and specify its group index directly.
      */
     public void register(Integer key, Item value, int groupIndex) throws RegisterException {
         if (!enabled) return;
-        if (MAP.putIfAbsent(key, value) != null || ITEM_DATA.stream().anyMatch(data -> data.getItemInstance().getDefinition().getIdentifier().equals(value.getItemDefinition().getIdentifier()))) {
+        if (MAP.putIfAbsent(key, value) != null || isListed(value)) {
             return;
         }
         final CreativeItemEntryPayload entryPayload = new CreativeItemEntryPayload();
@@ -337,7 +349,7 @@ public class CreativeItemRegistry implements ItemID, IRegistry<Integer, Item, It
     @Override
     public void register(Integer key, Item value) throws RegisterException {
         if (!enabled) return;
-        if (MAP.putIfAbsent(key, value) != null || ITEM_DATA.stream().anyMatch(data -> data.getItemInstance().getDefinition().getIdentifier().equals(value.getItemDefinition().getIdentifier()))) {
+        if (MAP.putIfAbsent(key, value) != null || isListed(value)) {
             return;
             //throw new RegisterException("This creative item has already been registered with the identifier: " + key);
         } else {
