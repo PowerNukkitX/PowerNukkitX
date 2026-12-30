@@ -246,7 +246,7 @@ public class BlockDispenser extends BlockSolid implements RedstoneComponent, Fac
         inv.setItem(slot, target);
 
         if (result != null) {
-            if (result.getId().equals(origin.getId()) || result.getDamage() != origin.getDamage()) {
+            if (result.getId().equals(origin.getId()) || result.getDamage() != origin.getDamage() || target.getCount() > 0) {
                 Item[] fit = inv.addItem(result);
 
                 if (fit.length > 0) {
