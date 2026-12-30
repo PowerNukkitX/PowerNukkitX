@@ -142,7 +142,7 @@ public abstract class BlockRedstoneDiode extends BlockFlowable implements Redsto
             return power;
         } else {
             Block block = this.level.getBlock(pos);
-            return Math.max(power, block.getId().equals(Block.REDSTONE_WIRE) ? block.blockstate.specialValue() : 0);
+            return Math.max(power, block instanceof BlockRedstoneWire wire ? wire.getRedStoneSignal() : 0);
         }
     }
 
@@ -158,7 +158,7 @@ public abstract class BlockRedstoneDiode extends BlockFlowable implements Redsto
     protected int getPowerOnSide(Vector3 pos, BlockFace side) {
         Block block = this.level.getBlock(pos);
         return isAlternateInput(block) ? (block.getId().equals(Block.REDSTONE_BLOCK) ? 15 : (block.getId().equals(Block.REDSTONE_WIRE) ?
-                block.blockstate.specialValue()
+                ((BlockRedstoneWire) block).getRedStoneSignal()
                 :
                 this.level.getStrongPower(pos, side))) : 0;
     }
