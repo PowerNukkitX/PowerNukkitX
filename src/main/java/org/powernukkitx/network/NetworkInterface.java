@@ -27,10 +27,23 @@ public interface NetworkInterface {
 
     void shutdown();
 
+    /**
+     * @return bytes per second sent by the host's network interfaces, averaged between the last two
+     * {@link #resetStatistics()} samples, or {@code 0} until two samples exist. Covers the whole machine,
+     * not only this server's traffic. Safe to call from any thread.
+     */
     double getUpload();
 
+    /**
+     * @return bytes per second received by the host's network interfaces, with the same sampling as
+     * {@link #getUpload()}
+     */
     double getDownload();
 
+    /**
+     * Takes a new sample of the host's network counters for {@link #getUpload()} and {@link #getDownload()}.
+     * This is slow, so the watchdog calls it periodically off the main thread.
+     */
     void resetStatistics();
 
     void process();
