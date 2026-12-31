@@ -23,7 +23,6 @@ import org.powernukkitx.nbt.tag.CompoundTag;
 import org.powernukkitx.nbt.tag.ListTag;
 import org.powernukkitx.nbt.tag.Tag;
 import org.powernukkitx.utils.ItemHelper;
-import org.powernukkitx.utils.Utils;
 import org.powernukkitx.utils.random.NukkitRandom;
 import lombok.Getter;
 import org.jetbrains.annotations.NotNull;
@@ -312,7 +311,7 @@ public abstract class EntityMob extends EntityIntelligent implements EntityInven
             Enchantment durability = armor.getEnchantment(Enchantment.ID_DURABILITY);
             if (durability != null
                     && durability.getLevel() > 0
-                    && (100 / (durability.getLevel() + 1)) <= Utils.random.nextInt(100)) {
+                    && (100 / (durability.getLevel() + 1)) <= ThreadLocalRandom.current().nextInt(100)) {
                 return armor;
             }
         }

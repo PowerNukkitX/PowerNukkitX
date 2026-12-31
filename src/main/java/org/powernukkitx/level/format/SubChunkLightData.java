@@ -2,6 +2,9 @@ package org.powernukkitx.level.format;
 
 import org.powernukkitx.level.util.NibbleArray;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.concurrent.locks.StampedLock;
 
@@ -13,6 +16,8 @@ import java.util.concurrent.locks.StampedLock;
  */
 public final class SubChunkLightData {
     private static final int SIZE = 16 * 16 * 16;
+    private static final VarHandle INT_LE = MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.LITTLE_ENDIAN);
+    private static final VarHandle LONG_LE = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.LITTLE_ENDIAN);
     private final StampedLock lock = new StampedLock();
     private volatile NibbleArray blockLight;
     private volatile NibbleArray skyLight;
@@ -455,23 +460,32 @@ public final class SubChunkLightData {
         }
     }
 
+    /**
+     * Spreads each packed byte into two bytes, 4 packed bytes per step: the bytes are moved into 16-bit
+     * lanes, then each lane's low nibble stays in its low byte and its high nibble moves to its high byte.
+     */
     private static void expand(NibbleArray source, byte[] target) {
         byte[] raw = source.getData();
-        for (int rawIndex = 0; rawIndex < raw.length; rawIndex++) {
-            int packed = raw[rawIndex] & 0xff;
-            int targetIndex = rawIndex << 1;
-            target[targetIndex] = (byte) (packed & 0x0f);
-            target[targetIndex + 1] = (byte) (packed >>> 4);
+        for (int rawIndex = 0; rawIndex < raw.length; rawIndex += Integer.BYTES) {
+            long lanes = (int) INT_LE.get(raw, rawIndex) & 0xFFFFFFFFL;
+            lanes = (lanes | lanes << 16) & 0x0000FFFF0000FFFFL;
+            lanes = (lanes | lanes << 8) & 0x00FF00FF00FF00FFL;
+            long nibbles = (lanes & 0x000F000F000F000FL) | (lanes & 0x00F000F000F000F0L) << 4;
+            LONG_LE.set(target, rawIndex << 1, nibbles);
         }
     }
 
+    /**
+     * Inverse of {@link #expand}: joins each pair of bytes into one, 8 source bytes per step.
+     */
     private static byte[] pack(byte[] source) {
         byte[] result = new byte[SIZE >> 1];
-        for (int index = 0; index < result.length; index++) {
-            int sourceIndex = index << 1;
-            int low = source[sourceIndex] & 0x0f;
-            int high = source[sourceIndex + 1] & 0x0f;
-            result[index] = (byte) (low | high << 4);
+        for (int index = 0; index < result.length; index += Integer.BYTES) {
+            long pairs = (long) LONG_LE.get(source, index << 1);
+            long lanes = (pairs & 0x000F000F000F000FL) | (pairs >>> 4 & 0x00F000F000F000F0L);
+            lanes = (lanes | lanes >>> 8) & 0x0000FFFF0000FFFFL;
+            lanes = (lanes | lanes >>> 16) & 0xFFFFFFFFL;
+            INT_LE.set(result, index, (int) lanes);
         }
 
         return result;

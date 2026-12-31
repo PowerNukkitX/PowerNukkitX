@@ -8,8 +8,7 @@ import org.powernukkitx.item.ItemBlock;
 import org.powernukkitx.level.Level;
 import org.powernukkitx.math.BlockFace;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 
 import static org.powernukkitx.block.property.CommonBlockProperties.AGE_4;
 
@@ -52,7 +51,7 @@ public class BlockNetherWart extends BlockFlowable {
                 return Level.BLOCK_UPDATE_NORMAL;
             }
         } else if (type == Level.BLOCK_UPDATE_RANDOM) {
-            if (new Random().nextInt(10) == 1) {
+            if (ThreadLocalRandom.current().nextInt(10) == 1) {
                 if (this.getAge() < 0x03) {
                     BlockNetherWart block = (BlockNetherWart) this.clone();
                     block.setAge(block.getAge() + 1);

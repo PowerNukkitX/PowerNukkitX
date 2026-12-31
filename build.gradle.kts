@@ -287,7 +287,9 @@ tasks.named<ShadowJar>("shadowJar") {
             "Main-Class" to "org.powernukkitx.JarStart",
             "Implementation-Version" to project.version,
             "Implementation-Title" to project.name,
-            "Multi-Release" to "true"
+            "Multi-Release" to "true",
+            "Add-Opens" to "java.base/java.lang java.base/java.io java.base/java.net",
+            "Enable-Native-Access" to "ALL-UNNAMED"
         )
     }
 

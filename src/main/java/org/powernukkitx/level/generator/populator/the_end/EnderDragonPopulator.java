@@ -10,7 +10,7 @@ import org.powernukkitx.nbt.tag.FloatTag;
 import org.powernukkitx.nbt.tag.ListTag;
 
 import java.util.Arrays;
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class EnderDragonPopulator extends Populator {
 
@@ -32,7 +32,7 @@ public class EnderDragonPopulator extends Populator {
                             .add(new FloatTag(0))
                             .add(new FloatTag(0)))
                     .putList("Rotation", new ListTag<FloatTag>()
-                            .add(new FloatTag(new Random().nextFloat() * 360))
+                            .add(new FloatTag(ThreadLocalRandom.current().nextFloat() * 360))
                             .add(new FloatTag(0)));
             Entity entity = Entity.createEntity(Entity.ENDER_DRAGON, chunk, nbt);
             if (entity instanceof EntityEnderDragon dragon) {

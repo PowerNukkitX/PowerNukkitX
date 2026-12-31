@@ -81,7 +81,7 @@ public class NukkitRandom implements RandomSourceProvider {
     public double nextGaussian() {
         if(sampler == null) sampler = GaussianSampler.of(ZigguratSampler.NormalizedGaussian.of(RandomSource.ISAAC.create()), 0, 0.33333);
         double sample = sampler.sample();
-        return Math.min(1, Math.max(sample, -1));
+        return Math.clamp(sample, -1, 1);
     }
 
     @Override

@@ -24,7 +24,7 @@ import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
 import java.util.Objects;
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 
 import static org.powernukkitx.block.property.CommonBlockProperties.DRIPSTONE_THICKNESS;
 import static org.powernukkitx.block.property.CommonBlockProperties.HANGING;
@@ -90,7 +90,7 @@ public class BlockPointedDripstone extends BlockFallable {
     @Override
     public int onUpdate(int type) {
         if (type == Level.BLOCK_UPDATE_RANDOM && this.getThickness() == DripstoneThickness.TIP) {
-            Random rand = new Random();
+            ThreadLocalRandom rand = ThreadLocalRandom.current();
             double nextDouble = rand.nextDouble();
             if (nextDouble <= 0.011377778) {
                 this.grow();
@@ -349,7 +349,7 @@ public class BlockPointedDripstone extends BlockFallable {
             return;
         }
 
-        Random rand = new Random();
+        ThreadLocalRandom rand = ThreadLocalRandom.current();
         double nextDouble;
         Block filledWith = isWaterloggingBlock ? highestPDS.getSideAtLayer(1, BlockFace.UP, 2) : highestPDS.getSide(BlockFace.UP, 2);
         switch (filledWith.getId()) {

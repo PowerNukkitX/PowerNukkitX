@@ -5,7 +5,7 @@ import org.powernukkitx.item.ItemBlock;
 import org.powernukkitx.level.Position;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class BlockPaleMossBlock extends BlockMossBlock {
     public static final BlockProperties PROPERTIES = new BlockProperties(PALE_MOSS_BLOCK);
@@ -31,7 +31,7 @@ public class BlockPaleMossBlock extends BlockMossBlock {
 
 
     public void convertToMoss(Position pos) {
-        Random random = new Random();
+        ThreadLocalRandom random = ThreadLocalRandom.current();
         for (double x = pos.x - 3; x <= pos.x + 3; x++) {
             for (double z = pos.z - 3; z <= pos.z + 3; z++) {
                 for (double y = pos.y + 5; y >= pos.y - 5; y--) {
@@ -45,7 +45,7 @@ public class BlockPaleMossBlock extends BlockMossBlock {
     }
 
     public void populateRegion(Position pos) {
-        Random random = new Random();
+        ThreadLocalRandom random = ThreadLocalRandom.current();
         for (double x = pos.x - 3; x <= pos.x + 3; x++) {
             for (double z = pos.z - 3; z <= pos.z + 3; z++) {
                 for (double y = pos.y + 5; y >= pos.y - 5; y--) {

@@ -45,7 +45,7 @@ We don't pre-assign issues. Pick one and open a PR. For anything large or archit
 
 1. **Fork** and clone your fork.
    - [Fork with IntelliJ IDEA](https://www.jetbrains.com/help/idea/fork-github-projects.html#fork) · [Clone from GitHub](https://www.jetbrains.com/help/idea/manage-projects-hosted-on-github.html#clone-from-GitHub)
-2. Install **JDK 21**.
+2. Install **JDK 25**.
 3. Branch off `master` and make your changes.
 4. Build with the Gradle tasks:
 

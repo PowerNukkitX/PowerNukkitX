@@ -12,7 +12,7 @@ import org.powernukkitx.math.BlockFace;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class BlockMossBlock extends BlockSolid implements Natural {
     public static final BlockProperties PROPERTIES = new BlockProperties(MOSS_BLOCK);
@@ -80,7 +80,7 @@ public class BlockMossBlock extends BlockSolid implements Natural {
     }
 
     public void convertToMoss(Position pos) {
-        Random random = new Random();
+        ThreadLocalRandom random = ThreadLocalRandom.current();
         for (double x = pos.x - 3; x <= pos.x + 3; x++) {
             for (double z = pos.z - 3; z <= pos.z + 3; z++) {
                 for (double y = pos.y + 5; y >= pos.y - 5; y--) {
@@ -94,7 +94,7 @@ public class BlockMossBlock extends BlockSolid implements Natural {
     }
 
     public void populateRegion(Position pos) {
-        Random random = new Random();
+        ThreadLocalRandom random = ThreadLocalRandom.current();
         for (double x = pos.x - 3; x <= pos.x + 3; x++) {
             for (double z = pos.z - 3; z <= pos.z + 3; z++) {
                 for (double y = pos.y + 5; y >= pos.y - 5; y--) {

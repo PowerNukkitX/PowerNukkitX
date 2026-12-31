@@ -6,7 +6,9 @@ import java.util.LinkedList;
 
 /**
  * @author MagicDroidX (Nukkit Project)
+ * @deprecated unused. Schedule asynchronous work through {@link org.powernukkitx.scheduler.ServerScheduler}.
  */
+@Deprecated(since = "3.1.0", forRemoval = true)
 public class AsyncWorker extends Thread implements InterruptibleThread {
     private final LinkedList<AsyncTask> stack = new LinkedList<>();
 

@@ -32,8 +32,8 @@ public class Observable<T> {
 
     private final Set<Listener<T>> listeners = new LinkedHashSet<>();
     private T value;
-    private static final ThreadLocal<Integer> SUPPRESS_OUTBOUND = ThreadLocal.withInitial(() -> 0);
-    private static final ThreadLocal<InboundUpdate> INBOUND_UPDATE = new ThreadLocal<>();
+    private static final ScopedValue<Boolean> OUTBOUND_SUPPRESSED = ScopedValue.newInstance();
+    private static final ScopedValue<InboundUpdate> INBOUND_UPDATE = ScopedValue.newInstance();
 
     private record InboundUpdate(Player player, DataDrivenScreen screen, String path, Object value) {}
 
@@ -62,10 +62,10 @@ public class Observable<T> {
             DataDrivenScreen screen = element.getRootScreen();
             if (screen == null) continue;
 
-            if (SUPPRESS_OUTBOUND.get() > 0) continue;
+            if (OUTBOUND_SUPPRESSED.isBound()) continue;
 
             String path = element.getPath();
-            InboundUpdate inbound = INBOUND_UPDATE.get();
+            InboundUpdate inbound = INBOUND_UPDATE.isBound() ? INBOUND_UPDATE.get() : null;
 
             for (Player viewer : screen.getAllViewers()) {
                 if (inbound != null && inbound.player() == viewer && inbound.screen() == screen && inbound.path().equals(path) && Objects.equals(inbound.value(), value)) {
@@ -103,31 +103,11 @@ public class Observable<T> {
      * Processes a client update without echoing unchanged input to its originating viewer.
      */
     public static void withInboundUpdate(Player player, DataDrivenScreen screen, String path, Object value, Runnable runnable) {
-        InboundUpdate previous = INBOUND_UPDATE.get();
-        INBOUND_UPDATE.set(new InboundUpdate(player, screen, path, value));
-        try {
-            runnable.run();
-        } finally {
-            if (previous == null) {
-                INBOUND_UPDATE.remove();
-            } else {
-                INBOUND_UPDATE.set(previous);
-            }
-        }
+        ScopedValue.where(INBOUND_UPDATE, new InboundUpdate(player, screen, path, value)).run(runnable);
     }
 
     public static void withOutboundSuppressed(Runnable runnable) {
-        int depth = SUPPRESS_OUTBOUND.get();
-        SUPPRESS_OUTBOUND.set(depth + 1);
-        try {
-            runnable.run();
-        } finally {
-            if (depth == 0) {
-                SUPPRESS_OUTBOUND.remove();
-            } else {
-                SUPPRESS_OUTBOUND.set(depth);
-            }
-        }
+        ScopedValue.where(OUTBOUND_SUPPRESSED, Boolean.TRUE).run(runnable);
     }
 
     public void subscribe(Listener<T> listener) {
