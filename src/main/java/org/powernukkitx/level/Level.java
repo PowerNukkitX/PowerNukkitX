@@ -6826,12 +6826,8 @@ public class Level implements Metadatable, LiquidUpdateAccess {
         LevelProvider levelProvider = this.provider.get();
         if (levelProvider != null) {
             IChunk loaded = levelProvider.getLoadedChunk(index);
-            if (loaded != null) {
-                if (!loaded.isInitiated()
-                        && isChunkStorageResolved(loaded)
-                        && initializeLoadedChunk(index, chunkX, chunkZ, loaded)) {
-                    chunkGenerationManager.onChunkLoaded(loaded);
-                }
+            // Not initialised on this thread: PlayerChunkManager calls this under its own monitor
+            if (loaded != null && (loaded.isInitiated() || !isChunkStorageResolved(loaded))) {
                 return CompletableFuture.completedFuture(loaded);
             }
         }
@@ -6871,7 +6867,10 @@ public class Level implements Metadatable, LiquidUpdateAccess {
     private IChunk loadChunkOffThread(long index, int chunkX, int chunkZ, boolean create) {
         IChunk chunk = this.requireProvider().getLoadedChunk(index);
         if (chunk == null) {
-            chunk = this.forceLoadChunk(index, chunkX, chunkZ, create);
+            return this.forceLoadChunk(index, chunkX, chunkZ, create);
+        }
+        if (initializeLoadedChunk(index, chunkX, chunkZ, chunk)) {
+            chunkGenerationManager.onChunkLoaded(chunk);
         }
         return chunk;
     }
