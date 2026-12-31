@@ -4,7 +4,11 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSyntaxException;
 import lombok.experimental.UtilityClass;
+import org.cloudburstmc.protocol.bedrock.data.payload.skin.SerializedSkin;
+import org.cloudburstmc.protocol.bedrock.data.payload.skin.SkinImage;
+import org.cloudburstmc.protocol.bedrock.data.skin.ImageData;
 import org.cloudburstmc.protocol.bedrock.data.skin.Skin;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Base64;
@@ -12,6 +16,9 @@ import java.util.List;
 
 @UtilityClass
 public class SkinUtils {
+
+    /** Largest accepted skin or cape dimension in pixels. */
+    public static final int MAX_SKIN_DIMENSION = 256;
 
     public SerializedImage getImage(JsonObject token, String name) {
         if (token.has(name + "Data")) {
@@ -45,10 +52,59 @@ public class SkinUtils {
         return new PersonaPieceTint(pieceType, colors);
     }
 
+    /**
+     * Checks the RGBA images before converting a skin update.
+     * @param skin decoded packet skin, possibly absent
+     * @return true for a complete skin image and an absent, empty, or complete cape
+     */
+    public boolean hasValidImages(@Nullable SerializedSkin skin) {
+        if (skin == null || skin.getImageData() == null) {
+            return false;
+        }
+        SkinImage image = skin.getImageData();
+        SkinImage cape = skin.getCapeImageData();
+        if (!validSkinImage(image.getWidth(), image.getHeight(), image.getImageBytes()) ||
+                (cape != null && !validCapeImage(cape.getWidth(), cape.getHeight(), cape.getImageBytes()))) {
+            return false;
+        }
+        for (var animation : skin.getAnimatedImageData()) {
+            SkinImage animationImage = animation.getSkinImage();
+            if (animationImage == null || !validImage(animationImage.getWidth(), animationImage.getHeight(), animationImage.getImageBytes())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean validSkinImage(int width, int height, byte[] bytes) {
+        return width >= 32 && height >= 32 && validImage(width, height, bytes) &&
+                bytes.length >= Skin.SINGLE_SKIN_SIZE;
+    }
+
+    private boolean validCapeImage(int width, int height, byte[] bytes) {
+        return (width == 0 && height == 0 && bytes != null && bytes.length == 0) ||
+                validImage(width, height, bytes);
+    }
+
+    private boolean validImage(int width, int height, byte[] bytes) {
+        return width > 0 && width <= MAX_SKIN_DIMENSION && height > 0 && height <= MAX_SKIN_DIMENSION &&
+                bytes != null && bytes.length == width * height * 4;
+    }
+
     public boolean isValid(Skin skin) {
+        ImageData image = skin.getSkinData();
+        ImageData cape = skin.getCapeData();
+        if (skin.getAnimations() != null) {
+            for (var animation : skin.getAnimations()) {
+                ImageData animationImage = animation.getImage();
+                if (animationImage == null || !validImage(animationImage.getWidth(), animationImage.getHeight(), animationImage.getImage())) {
+                    return false;
+                }
+            }
+        }
         return skin.getSkinId() != null && !skin.getSkinId().trim().isEmpty() && skin.getSkinId().length() < 100 &&
-                skin.getSkinData() != null && skin.getSkinData().getWidth() >= 32 && skin.getSkinData().getHeight() >= 32 &&
-                skin.getSkinData().getImage().length >= Skin.SINGLE_SKIN_SIZE &&
+                image != null && validSkinImage(image.getWidth(), image.getHeight(), image.getImage()) &&
+                (cape == null || validCapeImage(cape.getWidth(), cape.getHeight(), cape.getImage())) &&
                 (skin.getPlayFabId() == null || skin.getPlayFabId().length() < 100) &&
                 (skin.getCapeId() == null || skin.getCapeId().length() < 100) &&
                 (skin.getSkinColor() == null || skin.getSkinColor().length() < 100) &&
