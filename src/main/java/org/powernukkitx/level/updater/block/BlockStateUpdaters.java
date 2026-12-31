@@ -51,6 +51,7 @@ public class BlockStateUpdaters {
         updaters.add(BlockStateUpdater_1_26_30.INSTANCE);
         updaters.add(BlockStateUpdater_1_26_50.INSTANCE);
         updaters.add(BlockStateUpdater_1_26_60.INSTANCE);
+        updaters.add(BlockStateUpdater_1_26_70.INSTANCE);
 
         CompoundTagUpdaterContext context = new CompoundTagUpdaterContext();
         updaters.forEach(updater -> updater.registerUpdaters(context));

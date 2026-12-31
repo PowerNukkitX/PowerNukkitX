@@ -124,6 +124,8 @@ import org.powernukkitx.inventory.EntityHandItem;
 import org.powernukkitx.inventory.HumanInventory;
 import org.powernukkitx.inventory.Inventory;
 import org.powernukkitx.inventory.PlayerCursorInventory;
+import org.powernukkitx.inventory.VirtualContainerManager;
+import org.powernukkitx.inventory.VirtualInventory;
 import org.powernukkitx.inventory.fake.FakeInventory;
 import org.powernukkitx.inventory.fake.FakeInventoryType;
 import org.powernukkitx.item.Item;
@@ -414,6 +416,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     @Getter
     @Setter
     protected int inventoryWindowId = Integer.MIN_VALUE;
+    @Getter(onMethod_ = @ApiStatus.Internal)
+    private final VirtualContainerManager virtualContainerManager = new VirtualContainerManager(this);
     /**
      * Player open its own ender chest inventory
      */
@@ -5626,6 +5630,8 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     public int addWindow(@NotNull Inventory inventory) {
         if (getTopWindow().isPresent() || inventoryOpen) return -1;
         Preconditions.checkNotNull(inventory);
+        // a virtual inventory can queue up behind the closing one, anything else would get lost on the client
+        if (virtualContainerManager.isClosing() && !(inventory instanceof VirtualInventory)) return -1;
         if (this.windows.containsKey(inventory)) {
             return this.windows.get(inventory);
         }
