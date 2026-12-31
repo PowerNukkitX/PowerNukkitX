@@ -45,7 +45,7 @@ import java.util.Map;
 @Slf4j
 public final class RegistryCache {
     private static final byte[] MAGIC = {'P', 'N', 'X', 'C'};
-    private static final byte SCHEMA_VERSION = 2;
+    private static final byte SCHEMA_VERSION = 3;
 
     private static final byte SECTION_ITEM_RUNTIMEID = 1;
     private static final byte SECTION_BLOCK_STATE_COLORS = 2;
@@ -288,7 +288,7 @@ public final class RegistryCache {
             String iconId = in.readUTF();
             int iconDmg = in.readInt();
             Item icon = iconId.isEmpty() ? Item.AIR : Item.get(iconId, iconDmg);
-            final CreativeGroupInfoPayload payload = new CreativeGroupInfoPayload();
+            final CreativeGroupInfoPayload payload = new CreativeItemRegistry.DistinctGroup();
             payload.setCreativeCategory(cats[catOrd]);
             payload.setName(name);
             payload.setGroupIconItem(icon.toNetwork());

@@ -69,6 +69,19 @@ public class CreativeItemRegistry implements ItemID, IRegistry<Integer, Item, It
     static final Map<CreativeCategory, Map<String, Integer>> CATEGORY_GROUP_INDEX_MAP = new HashMap<>();
     private static final Map<String, BlockState> ITEM_BLOCK_STATES = new HashMap<>();
 
+    // GROUPS is a set: compared by value, the unnamed groups would be merged
+    static final class DistinctGroup extends CreativeGroupInfoPayload {
+        @Override
+        public boolean equals(Object o) {
+            return this == o;
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(this);
+        }
+    }
+
     public static int LAST_CONSTRUCTION_INDEX = -1;
     public static int LAST_EQUIPMENTS_INDEX = -1;
     public static int LAST_ITEMS_INDEX = -1;
@@ -92,7 +105,7 @@ public class CreativeItemRegistry implements ItemID, IRegistry<Integer, Item, It
                 String name = (String) tag.get("name");
                 Map iconMap = (Map) tag.get("icon");
                 Item icon = Item.get((String) iconMap.get("id"));
-                CreativeGroupInfoPayload group = new CreativeGroupInfoPayload();
+                CreativeGroupInfoPayload group = new DistinctGroup();
                 group.setCreativeCategory(CreativeItemCategory.values()[creativeCategory]);
                 group.setName(name);
                 group.setGroupIconItem(icon.toNetwork());

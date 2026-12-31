@@ -2648,6 +2648,10 @@ public abstract class Item implements Cloneable, ItemID {
     }
 
     public ItemData toNetwork() {
+        // The client takes air with a stack net id for a stack it is holding
+        if (this.isNull()) {
+            return ItemData.AIR;
+        }
         final boolean hasNbt = this.getNbt() != null;
         if ((this.getNetId() == null || this.getNetId() == 0) && !this.getIdentifier().equals(Item.AIR.getIdentifier())) {
             this.autoAssignStackNetworkId();
