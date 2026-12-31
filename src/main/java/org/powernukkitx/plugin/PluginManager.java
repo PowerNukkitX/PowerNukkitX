@@ -135,8 +135,10 @@ public class PluginManager {
 
                                 return plugin;
                             }
-                        } catch (Exception e) {
-                            log.error("Could not load plugin", e);
+                        } catch (Exception | LinkageError e) {
+                            if (!logLegacyNukkitPlugin(description.getName(), e)) {
+                                log.error("Could not load plugin", e);
+                            }
                             return null;
                         }
                     }
@@ -471,8 +473,10 @@ public class PluginManager {
                 }
                 plugin.getPluginLoader().enablePlugin(plugin);
             } catch (Throwable e) {
-                log.error("An error occurred while enabling the plugin {}, {}, {}",
-                        plugin.getDescription().getName(), plugin.getDescription().getVersion(), plugin.getDescription().getMain(), e);
+                if (!logLegacyNukkitPlugin(plugin.getDescription().getName(), e)) {
+                    log.error("An error occurred while enabling the plugin {}, {}, {}",
+                            plugin.getDescription().getName(), plugin.getDescription().getVersion(), plugin.getDescription().getMain(), e);
+                }
                 this.disablePlugin(plugin);
             }
         }
@@ -732,5 +736,30 @@ public class PluginManager {
 
         Plugin loadedPlugin = this.loadPlugin(plugin.getFile());
         this.enablePlugin(loadedPlugin);
+    }
+
+    /**
+     * Plugins compiled against the old {@code cn.nukkit} API, which PowerNukkitX 3 replaced with
+     * {@code org.powernukkitx}, fail with a bare {@code NoClassDefFoundError: cn/nukkit/...}. This walks the cause
+     * chain of such a failure and, when a missing {@code cn.nukkit} class is found, logs what the server owner
+     * should do instead.
+     *
+     * @return {@code true} if the failure came from the old API and was logged
+     */
+    static boolean logLegacyNukkitPlugin(String pluginName, Throwable error) {
+        Throwable current = error;
+        for (int depth = 0; current != null && depth < 16; depth++) {
+            if ((current instanceof NoClassDefFoundError || current instanceof ClassNotFoundException) && current.getMessage() != null) {
+                String className = current.getMessage().trim().replace('/', '.');
+                if (className.startsWith("cn.nukkit.")) {
+                    log.error("Plugin {} was built for the old Nukkit API (it needs {}). "
+                            + "PowerNukkitX 3 moved that API to the org.powernukkitx package, so this plugin cannot run. "
+                            + "Download a build made for PowerNukkitX 3, or ask the plugin author to update it.", pluginName, className);
+                    return true;
+                }
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 }

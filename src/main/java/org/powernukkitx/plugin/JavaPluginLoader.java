@@ -67,6 +67,7 @@ public class JavaPluginLoader implements PluginLoader {
             PluginClassLoader classLoader = new PluginClassLoader(this, this.getClass().getClassLoader(), file);
             this.classLoaders.put(description.getName(), classLoader);
             PluginBase plugin;
+            boolean loaded = false;
             try {
                 Class<?> javaClass = classLoader.loadClass(className);
 
@@ -78,6 +79,7 @@ public class JavaPluginLoader implements PluginLoader {
                     Class<? extends PluginBase> pluginClass = javaClass.asSubclass(PluginBase.class);
                     plugin = pluginClass.getDeclaredConstructor().newInstance();
                     this.initPlugin(plugin, classLoader, description, dataFolder, file);
+                    loaded = true;
                     return plugin;
                 } catch (ClassCastException e) {
                     throw new PluginException("Error whilst initializing main class `" + description.getMain() + "'", e);
@@ -86,9 +88,27 @@ public class JavaPluginLoader implements PluginLoader {
                 }
             } catch (ClassNotFoundException e) {
                 throw new PluginException("Couldn't load plugin " + description.getName() + ": main class not found");
+            } finally {
+                if (!loaded) {
+                    this.discardClassLoader(description.getName(), classLoader);
+                }
             }
         }
         return null;
+    }
+
+    /**
+     * Forgets the class loader of a plugin that failed to load, so other plugins cannot resolve classes from it
+     * and its jar is not kept open.
+     */
+    private void discardClassLoader(String pluginName, PluginClassLoader classLoader) {
+        this.classLoaders.remove(pluginName, classLoader);
+        this.classes.values().removeIf(clazz -> clazz.getClassLoader() == classLoader);
+        try {
+            classLoader.close();
+        } catch (IOException e) {
+            log.warn("Could not close the class loader of plugin {}", pluginName, e);
+        }
     }
 
     /**
