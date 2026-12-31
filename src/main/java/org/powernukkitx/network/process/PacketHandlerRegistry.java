@@ -69,6 +69,7 @@ public class PacketHandlerRegistry {
         register(ClientCacheStatusPacket.class, new ClientCacheStatusHandler());
         register(ClientCacheBlobStatusPacket.class, new ClientCacheBlobStatusHandler());
         register(SubChunkRequestPacket.class, new SubChunkRequestHandler());
+        register(PlayerToggleArmorVisibilityRequestPacket.class, new PlayerToggleArmorVisibilityRequestHandler());
         register(VirtualContainerClosePacket.class, new VirtualContainerCloseHandler());
     }
 

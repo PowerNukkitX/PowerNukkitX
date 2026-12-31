@@ -390,6 +390,7 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
     @ApiStatus.Internal
     protected volatile Level.WeatherDisplay shownWeather = Level.WeatherDisplay.NONE;
     protected static final int NO_SHIELD_DELAY = 10;
+    private static final String HIDE_ARMOR_TAG = "HideArmor";
     @Getter
     @Setter
     protected PlayerBlockActionData lastBlockAction;
@@ -3625,6 +3626,35 @@ public class Player extends EntityHuman implements CommandSender, ChunkLoader, I
         this.resetFallDistance();
 
         return true;
+    }
+
+    /**
+     * Whether the player asked to hide their armor. The armor still protects and is still in the inventory,
+     * only its rendering changes. Saved with the player.
+     */
+    public boolean isArmorHidden() {
+        return this.pnxExtraNbt.getBoolean(HIDE_ARMOR_TAG);
+    }
+
+    /**
+     * Shows or hides the player's armor for the other players. The player's own view follows the setting
+     * of their client and does not change. Elytra, mob heads and carved pumpkins stay visible, as in vanilla.
+     * <p>
+     * The saved player data is loaded after {@link PlayerLoginEvent} and replaces a value set during it.
+     *
+     * @param hidden whether the other players stop seeing the armor
+     * @see #isArmorHidden()
+     */
+    public void setArmorHidden(boolean hidden) {
+        if (this.isArmorHidden() == hidden) {
+            return;
+        }
+        this.pnxExtraNbt.putBoolean(HIDE_ARMOR_TAG, hidden);
+        this.pnxExtraDirty = true;
+        // No inventory before the player data is loaded and after the player is closed
+        if (this.getInventory() != null) {
+            this.getInventory().sendArmorContents(this.getViewers().values());
+        }
     }
 
     public void sendSettings() {
