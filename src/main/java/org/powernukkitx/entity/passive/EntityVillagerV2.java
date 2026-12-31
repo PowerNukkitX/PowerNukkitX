@@ -86,7 +86,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -110,7 +109,15 @@ public class EntityVillagerV2 extends EntityIntelligent implements InventoryHold
     }
 
     public List<CompoundTag> getRecipes() {
-        return new ObjectArrayList<>(TradeRecipeBuildUtils.RECIPE_MAP.entrySet().stream().filter(t -> getTradeNetIds().contains(t.getKey())).toList().stream().map(Map.Entry::getValue).toList());
+        List<Integer> netIds = this.getTradeNetIds();
+        List<CompoundTag> recipes = new ObjectArrayList<>(netIds.size());
+        for (Integer netId : netIds) {
+            CompoundTag recipe = TradeRecipeBuildUtils.RECIPE_MAP.get(netId);
+            if (recipe != null) {
+                recipes.add(recipe);
+            }
+        }
+        return recipes;
     }
 
     public int[] tierExpRequirement;

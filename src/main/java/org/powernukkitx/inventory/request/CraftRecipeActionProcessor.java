@@ -9,6 +9,7 @@ import org.powernukkitx.inventory.EnchantInventory;
 import org.powernukkitx.inventory.InputInventory;
 import org.powernukkitx.inventory.Inventory;
 import org.powernukkitx.inventory.SmithingInventory;
+import org.powernukkitx.inventory.TradeInventory;
 import org.powernukkitx.item.Item;
 import org.powernukkitx.item.ItemBanner;
 import org.powernukkitx.item.ItemShield;
@@ -144,13 +145,17 @@ public class CraftRecipeActionProcessor implements ItemStackRequestActionProcess
     @Override
     public ActionResponse handle(CraftRecipeAction action, Player player, ItemStackRequestContext context) {
         Inventory inventory = player.getTopWindow().orElseGet(player::getCraftingGrid);
-        if (action.getRecipeNetId().getRawId() >= EnchantmentHelper.ENCH_RECIPEID) {  //handle ench recipe
-            EnchantmentHelper.ItemEnchantOptionWithEntry enchantOptionWithEntry = EnchantmentHelper.RECIPE_MAP.get(action.getRecipeNetId().getRawId());
+        int recipeNetId = action.getRecipeNetId().getRawId();
+        if (inventory instanceof EnchantInventory && recipeNetId >= EnchantmentHelper.ENCH_RECIPEID) {  //handle ench recipe
+            EnchantmentHelper.ItemEnchantOptionWithEntry enchantOptionWithEntry = player.getEnchantOption(recipeNetId);
             if (enchantOptionWithEntry == null) {
                 log.error("Can't find enchant recipe from netId {}", action.getRecipeNetId());
                 return context.error();
             }
             final ItemEnchantOption enchantOptionData = enchantOptionWithEntry.getOption();
+            if (!player.isCreative() && player.getExperienceLevel() < enchantOptionData.getCost()) {
+                return context.error();
+            }
             context.markServerConsumed(ContainerEnumName.ENCHANTING_INPUT_CONTAINER, ContainerEnumName.ENCHANTING_MATERIAL_CONTAINER);
             Item first = inventory.getItem(0);
             if (first.isNull()) {
@@ -179,15 +184,19 @@ public class CraftRecipeActionProcessor implements ItemStackRequestActionProcess
                     inventory.decreaseCount(1, lapisCost);
                 }
                 player.getCreativeOutputInventory().setItem(item);
-                EnchantmentHelper.RECIPE_MAP.remove(action.getRecipeNetId().getRawId());
+                player.clearEnchantOptions();
                 player.regenerateEnchantmentSeed();
                 context.put(ENCH_RECIPE_KEY, true);
             }
             return null;
-        } else if (action.getRecipeNetId().getRawId() >= TradeRecipeBuildUtils.TRADE_RECIPEID) {//handle village trade recipe
-            CompoundTag tradeRecipe = TradeRecipeBuildUtils.RECIPE_MAP.get(action.getRecipeNetId().getRawId());
-            if (tradeRecipe == null) {
+        } else if (inventory instanceof TradeInventory tradeInventory && recipeNetId >= TradeRecipeBuildUtils.TRADE_RECIPEID) {//handle village trade recipe
+            EntityVillagerV2 trader = tradeInventory.getHolder();
+            CompoundTag tradeRecipe = TradeRecipeBuildUtils.RECIPE_MAP.get(recipeNetId);
+            if (tradeRecipe == null || trader == null || !trader.getTradeNetIds().contains(recipeNetId)) {
                 log.error("Can't find trade recipe from netId {}", action.getRecipeNetId());
+                return context.error();
+            }
+            if (tradeRecipe.getInt("tier") > trader.getTradeTier()) {
                 return context.error();
             }
             context.markServerConsumed(ContainerEnumName.TRADE2_INGREDIENT1_CONTAINER, ContainerEnumName.TRADE2_INGREDIENT2_CONTAINER);

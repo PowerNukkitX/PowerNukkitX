@@ -29,6 +29,12 @@ public final class EnchantmentHelper {
 
     public static final int ENCH_RECIPEID = 100000;
     private static final AtomicInteger ENCH_RECIPE_NETID = new AtomicInteger(ENCH_RECIPEID);
+
+    /**
+     * @deprecated Enchantment offers are now scoped to each player. This compatibility map is no
+     * longer populated or consulted; use {@link org.powernukkitx.Player#getEnchantOption(int)}.
+     */
+    @Deprecated
     public static final ConcurrentHashMap<Integer, ItemEnchantOptionWithEntry> RECIPE_MAP = new ConcurrentHashMap<>();
 
     public static List<ItemEnchantOption> getEnchantOptions(Position tablePos, Item input, int seed) {
@@ -171,7 +177,6 @@ public final class EnchantmentHelper {
                 getRandomOptionName(random),
                 enchantNetId
         );
-        RECIPE_MAP.put(enchantNetId, new ItemEnchantOptionWithEntry(option, entry));
         return option;
     }
 
