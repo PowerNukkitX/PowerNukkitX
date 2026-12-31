@@ -6753,7 +6753,10 @@ public abstract class Entity extends Location implements Metadatable, EntityID {
         close(true);
     }
 
-    private void close(boolean despawn) {
+    /**
+     * @param despawn whether to call {@link EntityDespawnEvent}, which can keep the entity in the level
+     */
+    protected void close(boolean despawn) {
         if (!this.closed) {
             this.closed = true;
 
