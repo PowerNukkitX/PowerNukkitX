@@ -479,7 +479,6 @@ public class Level implements Metadatable, LiquidUpdateAccess {
     private Vector3 mutableBlock;
     private boolean autoSave;
     private BlockMetadataStore blockMetadata;
-    private final Vector3 temporalVector;
     private final int chunkTickRadius;
     private final int chunksPerTicks;
     private final boolean clearChunksOnTick;
@@ -654,7 +653,6 @@ public class Level implements Metadatable, LiquidUpdateAccess {
         this.chunksPerTicks = this.server.getSettings().chunkSettings().chunksPerTicks();
         this.clearChunksOnTick = this.server.getSettings().chunkSettings().clearTickList();
         this.chunkTickList.clear();
-        this.temporalVector = new Vector3(0, 0, 0);
         // Share the server's async pool: a dedicated pool per level would cost WORKERS threads for
         // every world, none of which is busy enough to justify its own.
         this.scheduler = new ServerScheduler(this.server.getScheduler().getAsyncTaskThreadPool());
@@ -3175,13 +3173,14 @@ public class Level implements Metadatable, LiquidUpdateAccess {
     }
 
     public void updateComparatorOutputLevelSelective(Vector3 v, boolean observer) {
+        final Vector3 side = new Vector3();
         for (BlockFace face : Plane.HORIZONTAL) {
-            temporalVector.setComponentsAdding(v, face);
+            side.setComponentsAdding(v, face);
 
-            if (!this.isChunkLoaded((int) temporalVector.x >> 4, (int) temporalVector.z >> 4)) {
+            if (!this.isChunkLoaded((int) side.x >> 4, (int) side.z >> 4)) {
                 continue;
             }
-            Block block1 = this.getBlock(temporalVector);
+            Block block1 = this.getBlock(side);
 
             if (BlockID.OBSERVER.equals(block1.getId())) {
                 if (observer) {
@@ -3190,7 +3189,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             } else if (BlockRedstoneDiode.isDiode(block1)) {
                 block1.onUpdate(BLOCK_UPDATE_REDSTONE);
             } else if (block1.isNormalBlock()) {
-                block1 = this.getBlock(temporalVector.setComponentsAdding(temporalVector, face));
+                block1 = this.getBlock(side.setComponentsAdding(side, face));
 
                 if (BlockRedstoneDiode.isDiode(block1)) {
                     block1.onUpdate(BLOCK_UPDATE_REDSTONE);
@@ -3203,7 +3202,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
         }
 
         for (BlockFace face : Plane.VERTICAL) {
-            Block block1 = this.getBlock(temporalVector.setComponentsAdding(v, face));
+            Block block1 = this.getBlock(side.setComponentsAdding(v, face));
 
             if (BlockID.OBSERVER.equals(block1.getId())) {
                 block1.onNeighborChange(face.getOpposite());
@@ -3516,7 +3515,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             for (int z = minZ; z <= maxZ; ++z) {
                 for (int x = minX; x <= maxX; ++x) {
                     for (int y = minY; y <= maxY; ++y) {
-                        Block block = this.getBlock(this.temporalVector.setComponents(x, y, z), false);
+                        Block block = this.getBlock(x, y, z, false);
                         if (block != null && condition.test(block) && (ignoreCollidesCheck || block.collidesWithBB(bb))) {
                             return new Block[]{block};
                         }
@@ -3527,7 +3526,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             for (int z = minZ; z <= maxZ; ++z) {
                 for (int x = minX; x <= maxX; ++x) {
                     for (int y = minY; y <= maxY; ++y) {
-                        Block block = this.getBlock(this.temporalVector.setComponents(x, y, z), false);
+                        Block block = this.getBlock(x, y, z, false);
                         if (block != null && condition.test(block) && (ignoreCollidesCheck || block.collidesWithBB(bb))) {
                             collides.add(block);
                         }
@@ -3579,7 +3578,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             for (int z = minZ; z <= maxZ; ++z) {
                 for (int x = minX; x <= maxX; ++x) {
                     for (int y = minY; y <= maxY; ++y) {
-                        Block block = this.getTickCachedBlock(this.temporalVector.setComponents(x, y, z), false);
+                        Block block = this.getTickCachedBlock(x, y, z, false);
                         if (block != null && condition.test(block) && (ignoreCollidesCheck || block.collidesWithBB(bb))) {
                             return new Block[]{block};
                         }
@@ -3590,7 +3589,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             for (int z = minZ; z <= maxZ; ++z) {
                 for (int x = minX; x <= maxX; ++x) {
                     for (int y = minY; y <= maxY; ++y) {
-                        Block block = this.getTickCachedBlock(this.temporalVector.setComponents(x, y, z), false);
+                        Block block = this.getTickCachedBlock(x, y, z, false);
                         if (block != null && condition.test(block) && (ignoreCollidesCheck || block.collidesWithBB(bb))) {
                             collides.add(block);
                         }
@@ -3628,7 +3627,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
                     // Air always passes through, so resolving the state first skips building a Block
                     // for the overwhelming majority of positions in an entity's box.
                     if (getBlockState(x, y, z, 0, false) == BlockAir.STATE) continue;
-                    Block block = this.getBlock(this.temporalVector.setComponents(x, y, z), false);
+                    Block block = this.getBlock(x, y, z, false);
                     if (!block.canPassThrough() && block.collidesWithBB(bb)) {
                         for (AxisAlignedBB collisionBox : block.getCollisionBoxes()) {
                             if (collisionBox.intersectsWith(bb)) {
@@ -3674,7 +3673,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             for (int x = minX; x <= maxX; ++x) {
                 for (int y = minY; y <= maxY; ++y) {
                     if (getBlockState(x, y, z, 0, false) == BlockAir.STATE) continue;
-                    Block block = this.getBlock(this.temporalVector.setComponents(x, y, z), false);
+                    Block block = this.getBlock(x, y, z, false);
                     if (!block.canPassThrough() && block.collidesWithBB(bb)) {
                         for (AxisAlignedBB collisionBox : block.getCollisionBoxes()) {
                             if (collisionBox.intersectsWith(bb)) {
@@ -3706,7 +3705,7 @@ public class Level implements Metadatable, LiquidUpdateAccess {
         for (int z = minZ; z <= maxZ; ++z) {
             for (int x = minX; x <= maxX; ++x) {
                 for (int y = minY; y <= maxY; ++y) {
-                    Block block = this.getBlock(this.temporalVector.setComponents(x, y, z));
+                    Block block = this.getBlock(x, y, z);
                     if (!block.canPassThrough() && block.collidesWithBB(bb)) {
                         return true;
                     }
@@ -5917,8 +5916,6 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             addBlockChange(x, y, z, layer);
         }
 
-        temporalVector.setComponents(x, y, z);
-
         queueRuntimeLightingUpdate(chunk, x, blockY, z, layer, statePrevious, state, oldSkyStart);
     }
 
@@ -7965,9 +7962,10 @@ public class Level implements Metadatable, LiquidUpdateAccess {
             return 0;
         }
 
+        final Vector3 side = new Vector3();
         int i = 0;
         for (BlockFace face : BlockFace.getValues()) {
-            i = Math.max(i, this.getStrongPower(temporalVector.setComponentsAdding(pos, face), face));
+            i = Math.max(i, this.getStrongPower(side.setComponentsAdding(pos, face), face));
 
             if (i >= 15) {
                 return i;
@@ -8005,8 +8003,9 @@ public class Level implements Metadatable, LiquidUpdateAccess {
     }
 
     public boolean isBlockPowered(Vector3 pos) {
+        final Vector3 side = new Vector3();
         for (BlockFace face : BlockFace.getValues()) {
-            if (this.getRedstonePower(temporalVector.setComponentsAdding(pos, face), face) > 0) {
+            if (this.getRedstonePower(side.setComponentsAdding(pos, face), face) > 0) {
                 return true;
             }
         }
@@ -8015,10 +8014,11 @@ public class Level implements Metadatable, LiquidUpdateAccess {
     }
 
     public int isBlockIndirectlyGettingPowered(Vector3 pos) {
+        final Vector3 side = new Vector3();
         int power = 0;
 
         for (BlockFace face : BlockFace.getValues()) {
-            int blockPower = this.getRedstonePower(temporalVector.setComponentsAdding(pos, face), face);
+            int blockPower = this.getRedstonePower(side.setComponentsAdding(pos, face), face);
 
             if (blockPower >= 15) {
                 return 15;
