@@ -80,7 +80,11 @@ public class InteractHandler implements PacketHandler<InteractPacket> {
                     player.setInventoryOpen(player.getInventory().open(player));
                 } else {
                     player.forceClientCloseInventory();
-                    log.warn("{} tried to open the inventory while still being open!", player.getName());
+                    player.getInventory().close(player);
+                    player.resetInventory();
+                    player.setInventoryOpen(false);
+                    player.setInventoryWindowId(Integer.MIN_VALUE);
+                    log.debug("{} tried to open the inventory while still being open!", player.getName());
                 }
             }
         }
