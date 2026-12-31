@@ -240,8 +240,13 @@ public class Palette<V> {
 
     public void writeToStoragePersistent(ByteBuf byteBuf, PersistentDataSerializer<V> serializer) {
         ensureWordCapacity(byteBuf, Integer.BYTES);
-        byteBuf.writeByte(Palette.getPaletteHeader(this.bitArray.version(), false));
-        for (int word : this.bitArray.words()) byteBuf.writeIntLE(word);
+        if (this.bitArray.version() == BitArrayVersion.V0) {
+            byteBuf.writeByte(Palette.getPaletteHeader(BitArrayVersion.V1, false));
+            byteBuf.writeZero(BitArrayVersion.V1.getWordsForSize(ChunkSection.SIZE) * Integer.BYTES);
+        } else {
+            byteBuf.writeByte(Palette.getPaletteHeader(this.bitArray.version(), false));
+            for (int word : this.bitArray.words()) byteBuf.writeIntLE(word);
+        }
         byteBuf.writeIntLE(this.palette.size());
         try (final ByteBufOutputStream bufOutputStream = new ByteBufOutputStream(byteBuf);
              final NBTOutputStream nbtOutputStream = NbtUtils.createWriterLE(bufOutputStream)) {
@@ -280,6 +285,7 @@ public class Palette<V> {
             for (int i = 0; i < paletteSize; i++) {
                 addBlockPalette(byteBuf, deserializer, locationHint);
             }
+            compactUniform();
         } catch (IOException e) {
             log.error("Failed to read palette from storage", e);
         }
@@ -478,6 +484,14 @@ public class Palette<V> {
 
         this.bitArray = version.createArray(ChunkSection.SIZE, words);
         this.clearPalette();
+    }
+
+    private void compactUniform() {
+        if (this.palette.size() != 1 || this.bitArray.version() == BitArrayVersion.V0) return;
+        for (int word : this.bitArray.words()) {
+            if (word != 0) return;
+        }
+        this.bitArray = BitArrayVersion.V0.createArray(ChunkSection.SIZE);
     }
 
     protected void onResize(BitArrayVersion version) {

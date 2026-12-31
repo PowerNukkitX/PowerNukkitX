@@ -40,8 +40,8 @@ public record ChunkSection(byte y, BlockPalette[] blockLayer, Palette<Integer> b
 
     public ChunkSection(byte sectionY, Palette<Integer> biomes) {
         this(sectionY,
-                new BlockPalette[]{new BlockPalette(BlockAir.STATE, new ReferenceArrayList<>(16), BitArrayVersion.V2),
-                        new BlockPalette(BlockAir.STATE, new ReferenceArrayList<>(16), BitArrayVersion.V2)},
+                new BlockPalette[]{new BlockPalette(BlockAir.STATE, new ReferenceArrayList<>(16), BitArrayVersion.V0),
+                        new BlockPalette(BlockAir.STATE, new ReferenceArrayList<>(16), BitArrayVersion.V0)},
                 biomes,
                 new SubChunkLightData(),
                 new AtomicLong(0));
