@@ -180,6 +180,7 @@ class CrashReportTest {
     }
 
     @Test
+    @SuppressWarnings("PMD.AvoidAccessibilityAlteration")
     void fatalErrorOnALevelThreadWritesAReport() throws Exception {
         ServerMockFixture.boot();
         Level level = Mockito.spy(ServerMockFixture.level);
