@@ -18,6 +18,7 @@ import org.apache.logging.log4j.core.config.LoggerConfig;
 import org.powernukkitx.config.ServerSettings;
 import org.powernukkitx.config.YamlSnakeYamlConfigurer;
 import org.powernukkitx.registry.RegistryCache;
+import org.powernukkitx.utils.CrashReport;
 import eu.okaeri.configs.ConfigManager;
 
 import java.io.File;
@@ -249,6 +250,7 @@ public class PowerNukkitX {
             new Server(PATH, DATA_PATH, PLUGIN_PATH, language, wizardConfig);
         } catch (Throwable t) {
             log.error("", t);
+            CrashReport.write(Path.of(DATA_PATH), "The server stopped because of an uncaught exception", t, null);
         }
 
         if (TITLE) {

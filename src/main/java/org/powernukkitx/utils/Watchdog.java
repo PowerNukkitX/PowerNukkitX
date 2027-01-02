@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MonitorInfo;
 import java.lang.management.ThreadInfo;
+import java.nio.file.Path;
 
 @Slf4j
 public class Watchdog extends Thread {
@@ -61,6 +62,7 @@ public class Watchdog extends Thread {
                     }
                     builder.append("---------------------------------------------").append('\n');
                     log.error(builder.toString());
+                    CrashReport.write(Path.of(this.server.getDataPath()), "The server stopped responding for " + Math.round(diff / 1000d) + "s", null, builder.toString());
                     responding = false;
                     this.server.forceShutdown();
                 }
@@ -76,7 +78,7 @@ public class Watchdog extends Thread {
         log.warn("Watchdog was stopped");
     }
 
-    private static void dumpThread(ThreadInfo thread, StringBuilder builder) {
+    static void dumpThread(ThreadInfo thread, StringBuilder builder) {
         if (thread == null) {
             builder.append("Attempted to dump a null thread!").append('\n');
             return;

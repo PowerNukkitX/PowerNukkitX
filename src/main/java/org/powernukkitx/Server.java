@@ -1318,7 +1318,10 @@ public class Server {
                 }
             }
         } catch (Throwable e) {
-            log.error("Exception happened while ticking server\n{}", Utils.getAllThreadDumps(), e);
+            String threadDumps = Utils.getAllThreadDumps();
+            log.error("Exception happened while ticking server\n{}", threadDumps, e);
+            // This ends the tick loop and the server shuts down, so it is a crash even though main() never sees it
+            CrashReport.write(Path.of(this.dataPath), "The server tick loop stopped because of an uncaught exception", e, threadDumps);
         }
     }
 
