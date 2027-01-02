@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Label and comment on flagged PRs
-        uses: MatteoGabriele/agentscan-action@cf04c35d68aaf0f556a82d91f02d455a6e6d8823
+        uses: MatteoGabriele/agentscan-action@f3e10f75960ded4fed3c9c67bb3ee4a4960eddac
         with:
           github-token: ${{ github.token }}
           mode: full
