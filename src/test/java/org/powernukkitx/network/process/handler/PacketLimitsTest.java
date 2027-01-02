@@ -33,7 +33,6 @@ import org.powernukkitx.network.process.SessionState;
 import org.powernukkitx.network.process.cache.ClientBlobCacheManager;
 import org.powernukkitx.scheduler.ServerScheduler;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -162,7 +161,7 @@ class PacketLimitsTest {
         assertEquals(1024, sentSubChunks().size());
     }
 
-    private ItemStackNetResult resultWithTooManyBlockActions(ItemStackRequestAction... actions) throws Exception {
+    private ItemStackNetResult resultWithTooManyBlockActions(ItemStackRequestAction... actions) {
         PlayerAuthInputPacket packet = new PlayerAuthInputPacket();
         for (int i = 0; i < 65; i++) {
             PlayerBlockActionData action = new PlayerBlockActionData();
@@ -176,10 +175,7 @@ class PacketLimitsTest {
         player.setHealthCurrent(20);
         doReturn(new PlayerHandle(player)).when(holder).getPlayerHandle();
 
-        Method method = PlayerAuthInputHandler.class.getDeclaredMethod("handleBlockActionsAndItemStackRequest",
-                PlayerAuthInputPacket.class, PlayerSessionHolder.class, Server.class, Player.class);
-        method.setAccessible(true);
-        method.invoke(null, packet, holder, ServerMockFixture.server, player);
+        PlayerAuthInputHandler.handleBlockActionsAndItemStackRequest(packet, holder, ServerMockFixture.server, player);
 
         verify(player, never()).setLastBlockAction(any());
         ArgumentCaptor<ItemStackResponsePacket> sent = ArgumentCaptor.forClass(ItemStackResponsePacket.class);
@@ -190,12 +186,12 @@ class PacketLimitsTest {
     }
 
     @Test
-    void stackRequestNextToTooManyBlockActionsIsStillHandled() throws Exception {
+    void stackRequestNextToTooManyBlockActionsIsStillHandled() {
         assertEquals(ItemStackNetResult.SUCCESS, resultWithTooManyBlockActions());
     }
 
     @Test
-    void stackRequestOfASkippedBlockActionIsRejected() throws Exception {
+    void stackRequestOfASkippedBlockActionIsRejected() {
         assertEquals(ItemStackNetResult.ERROR, resultWithTooManyBlockActions(new MineBlockAction(0, 0, 0)));
     }
 }

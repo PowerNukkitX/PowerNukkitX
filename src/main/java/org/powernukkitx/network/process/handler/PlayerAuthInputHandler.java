@@ -239,7 +239,7 @@ public class PlayerAuthInputHandler implements PacketHandler<PlayerAuthInputPack
         player.offerMovementTask(clientLoc);
     }
 
-    private static void handleBlockActionsAndItemStackRequest(PlayerAuthInputPacket packet, PlayerSessionHolder holder, Server server, Player player) {
+    static void handleBlockActionsAndItemStackRequest(PlayerAuthInputPacket packet, PlayerSessionHolder holder, Server server, Player player) {
         // the override toggle ensures that an external source implements server authoritative block breaking, defaults to false
         boolean handleBlockActions = !packet.getPlayerBlockActions().isEmpty() && !server.getSettings().miscSettings().overrideServerAuthBlockBreaking();
         boolean tooManyBlockActions = handleBlockActions && packet.getPlayerBlockActions().size() > 64;
