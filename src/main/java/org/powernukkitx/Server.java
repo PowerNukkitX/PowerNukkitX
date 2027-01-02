@@ -3462,7 +3462,24 @@ public class Server {
         return loadLevelInternal(levelFolderName);
     }
 
+    /** Whether a level name has a {@code ..} path component or a NUL character. Dots inside a folder name are fine. */
+    static boolean isUnsafeLevelName(String levelName) {
+        if (levelName.contains("\0")) {
+            return true;
+        }
+        for (String component : levelName.split("[/\\\\]")) {
+            // Windows ignores spaces around the dots
+            if (component.strip().equals("..")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean loadLevelInternal(String levelFolderName) {
+        if (levelFolderName == null || levelFolderName.isEmpty() || isUnsafeLevelName(levelFolderName)) {
+            return false;
+        }
         LevelConfig levelConfig = getLevelConfig(levelFolderName);
         if (levelConfig == null) return false;
 
@@ -3524,7 +3541,7 @@ public class Server {
      * @return boolean
      */
     public boolean generateLevel(String name, @Nullable LevelConfig levelConfig) {
-        if (name.isBlank()) {
+        if (name.isBlank() || isUnsafeLevelName(name)) {
             return false;
         }
         String path;

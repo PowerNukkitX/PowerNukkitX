@@ -143,6 +143,18 @@ public final class ClientBlobCacheManager {
     }
 
     /**
+     * Returns whether a blob was advertised to the session and is not acknowledged yet.
+     *
+     * @param session the session the blob was advertised to
+     * @param id the blob ID
+     * @return {@code true} while the session still has to report the blob as found or missing
+     */
+    public static boolean isPending(BedrockServerSession session, long id) {
+        final SessionState state = SESSIONS.get(session);
+        return state != null && state.pending.containsKey(id);
+    }
+
+    /**
      * Marks a blob as acknowledged.
      *
      * @param session value for this API
